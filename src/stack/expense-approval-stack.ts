@@ -129,7 +129,6 @@ export class ExpenseApprovalStack extends Stack {
       stage,
       table,
       uploads,
-      workflow,
       logGroup,
       pageOrigin: page.origin,
       signIn,
