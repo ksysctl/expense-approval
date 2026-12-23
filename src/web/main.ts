@@ -1,5 +1,5 @@
 import { ReportStatus } from "../types";
-import { createReportsClient, type ReportView } from "./api";
+import { createReportsClient } from "./api";
 import { element, errorText } from "./dom";
 import { clearSession, finishSignIn, readSession, signOut, startSignIn, type SignInConfig } from "./session";
 import {
@@ -43,80 +43,113 @@ const client = createReportsClient({
  */
 const show = (...nodes: readonly Node[]): void => document.querySelector("#view")?.replaceChildren(...nodes);
 
+/** One visit to a view. Work that finishes after the person left it can no longer change the page. */
+interface Visit {
+  /**
+   * Tells if the person is still on this visit. Opening the same address again is another visit.
+   *
+   * @returns {boolean} Whether nothing else was opened since.
+   */
+  readonly isOpen: () => boolean;
+  /**
+   * Replaces the content of the page, unless the person left.
+   *
+   * @param {...Node} nodes - The new content.
+   */
+  readonly show: (...nodes: readonly Node[]) => void;
+  /**
+   * Opens a report's own page, unless the person left.
+   *
+   * @param {string} id - The report's id.
+   */
+  readonly openReport: (id: string) => void;
+}
+
+let visits = 0;
+
 /**
- * Tells if the person is still on the same view, after waiting for the API.
+ * Starts a visit to the current address, which ends the one before.
  *
- * @param {string} hash - The address of the view before the wait.
- * @returns {boolean} Whether it is still the address.
+ * @returns {Visit} The visit, for everything that its view does.
  */
-const isOpen = (hash: string): boolean => location.hash === hash;
+const startVisit = (): Visit => {
+  const { hash } = location;
+  visits += 1;
+  const visit = visits;
+  /**
+   * Compares the address too, because it changes a moment before the browser sends `hashchange`.
+   *
+   * @returns {boolean} Whether this is still the last visit.
+   */
+  const isOpen = (): boolean => visit === visits && location.hash === hash;
+
+  return {
+    isOpen,
+    show: (...nodes) => {
+      if (isOpen()) show(...nodes);
+    },
+    openReport: (id) => {
+      if (isOpen()) location.assign(`#/reports/${id}`);
+    },
+  };
+};
 
 /**
  * Refreshes until the status is final or the person leaves.
  *
+ * @param {Visit} visit - The visit to the report. The refreshing stops when it ends.
  * @param {string} id - The report's id.
- * @param {(report: ReportView) => void} onChange - Draws the report, only when its status is new.
  * @param {ReportStatus} [shownStatus] - The status that is on the page already.
  */
 const followReport = async (
+  visit: Visit,
   id: string,
-  onChange: (report: ReportView) => void,
   shownStatus?: ReportStatus,
 ): Promise<void> => {
-  const { hash } = location;
   const report = await client.view(id);
 
-  if (!isOpen(hash)) return;
+  if (!visit.isOpen()) return;
   // Drawing the same report again would make screen readers read it again.
-  if (report.status !== shownStatus) onChange(report);
+  if (report.status !== shownStatus) visit.show(reportDetails(report));
   if (!CAN_CHANGE.includes(report.status)) return;
 
   await new Promise((resolve) => setTimeout(resolve, POLL_MS));
 
-  if (isOpen(hash)) await followReport(id, onChange, report.status);
+  if (visit.isOpen()) await followReport(visit, id, report.status);
 };
 
 /**
- * Opens a report, and keeps it up to date.
+ * Opens the list of reports that wait for a manager.
  *
- * @param {string} id - The report's id.
+ * @param {Visit} visit - The visit to the list.
  */
-const showReport = (id: string): Promise<void> => followReport(id, (report) => show(reportDetails(report)));
-
-/** Opens the list of reports that wait for a manager. */
-const showApprovals = async (): Promise<void> => {
-  const { hash } = location;
-  const reports = await client.listPending();
-
-  if (isOpen(hash)) show(approvalsView(reports));
-};
+const showApprovals = async (visit: Visit): Promise<void> => visit.show(approvalsView(await client.listPending()));
 
 /**
  * Opens a report for a manager, with the form to decide on it if it is pending.
  *
+ * @param {Visit} visit - The visit to the decision.
  * @param {string} id - The report's id.
  */
-const showDecision = async (id: string): Promise<void> => {
-  const { hash } = location;
+const showDecision = async (visit: Visit, id: string): Promise<void> => {
   const report = await client.view(id);
-
-  if (!isOpen(hash)) return;
-
-  /** Opens the report's own page, which follows its status. */
-  const openReport = (): void => location.assign(`#/reports/${id}`);
   const isOwn = report.employee === readSession()?.user.name;
-  const decision = isOwn ? ownReportNote() : decisionForm(client, id, openReport);
+  const decision = isOwn ? ownReportNote() : decisionForm(client, id, () => visit.openReport(id));
   // Not refreshed while it is open, or it would clear what the manager is typing.
-  show(reportDetails(report), ...(report.status === ReportStatus.Pending ? [decision] : []));
+  visit.show(reportDetails(report), ...(report.status === ReportStatus.Pending ? [decision] : []));
 };
 
-/** Opens the form for a new report. */
-const showNew = async (): Promise<void> => show(newReportView(client, (id) => location.assign(`#/reports/${id}`)));
+/**
+ * Opens the form for a new report.
+ *
+ * @param {Visit} visit - The visit to the form.
+ */
+const showNew = async (visit: Visit): Promise<void> => visit.show(newReportView(client, visit.openReport));
 
-const ROUTES: Readonly<Record<string, (id?: string) => Promise<void>>> = {
+const ROUTES: Readonly<Record<string, (visit: Visit, id?: string) => Promise<void>>> = {
   new: showNew,
-  reports: (id) => (id ? showReport(id) : showNew()),
-  approvals: (id) => (id ? showDecision(id) : showApprovals()),
+  reports: (visit, id) => (id ? followReport(visit, id) : showNew(visit)),
+  approvals: (visit, id) => (id ? showDecision(visit, id) : showApprovals(visit)),
 };
 
 /** Opens the view with the sign-in button. */
@@ -129,6 +162,7 @@ const showSignIn = (): void =>
  * @returns {Promise<void>} Settles when the view is on the page. Errors are shown, not thrown.
  */
 const openRoute = async (): Promise<void> => {
+  const visit = startVisit();
   const session = readSession();
   const items = session ? menuItems(session.user, () => location.assign(signOut(SIGN_IN))) : [];
   document.querySelector("#menu")?.replaceChildren(...items);
@@ -141,12 +175,13 @@ const openRoute = async (): Promise<void> => {
   });
 
   try {
-    await (ROUTES[name] ?? showNew)(id);
+    await (ROUTES[name] ?? showNew)(visit, id);
   } catch (err) {
+    if (!visit.isOpen()) return;
     // The API refused the token, so signing in again is what helps.
     if (!readSession()) return openRoute();
 
-    show(element("p", { className: "error" }, errorText(err)));
+    visit.show(element("p", { className: "error" }, errorText(err)));
   }
 };
 

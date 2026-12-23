@@ -198,6 +198,9 @@ address (CORS). This does not protect them: CORS only binds browsers.
 Sign-in uses Cognito's own page, with the authorization code flow and PKCE, so our page never sees
 a password. The token stays in `sessionStorage`: it belongs to one tab, and lasts an hour.
 
+Answers that arrive after the person opened another view are ignored, also errors. A report that was
+sent or a decision that was made still counts, but the page does not move to it.
+
 On MiniStack the page has a `.localhost` address and no HTTPS. A browser opens it on this
 computer only.
 
