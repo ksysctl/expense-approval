@@ -141,13 +141,6 @@ const reviews = [
     expenses: 0,
   },
   {
-    title: "99 expenses in almost 100 KB, with accents and escaped characters",
-    lines: Array.from({ length: 99 }, () => `2026-12-02,hotel,"Lima ${'é\u0001""a\n'.repeat(130)}",10`),
-    status: ReportStatus.Pending,
-    result: { totalCents: 990_00 },
-    expenses: 99,
-  },
-  {
     title: "One very long description",
     lines: [`2026-12-02,hotel,${"a".repeat(99_000)},501`],
     status: ReportStatus.Pending,
@@ -281,6 +274,36 @@ const checkDecision = async (
   });
   assert(!JSON.stringify(view).includes("taskToken"), "the task token leaked");
   console.log(`ok: a manager decides -> ${decision}`);
+};
+
+/**
+ * Follows a report near the size limits to its final status, with the longest comment.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ * @param {TestUser} manager - Who approves it.
+ */
+const checkLargestReport = async (employee: TestUser, manager: TestUser): Promise<void> => {
+  // The file has 87 KB, and its rows 194 KB as JSON: the limits are 100 and 200.
+  const description = `Lima ${"é\u0001a\n".repeat(170)}`;
+  const comment = "é".repeat(1000);
+  const lines = Array.from({ length: 99 }, () => `2026-12-02,hotel,"${description}",10`);
+  const { id, uploadUrl } = await createReport(employee, "Near the size limits");
+  const uploaded = await fetch(uploadUrl, { method: "PUT", body: [HEADER, ...lines].join("\n") });
+  assert(uploaded.ok, `upload failed with ${uploaded.status}`);
+  await waitForStatus(id, ReportStatus.Pending);
+  await decide(manager, id, { decision: ReportStatus.Approved, comment });
+  await waitForStatus(id, ReportStatus.Approved, [ReportStatus.Pending]);
+
+  const { expenses, ...view } = await getJson(employee, `/reports/${id}`);
+  assert.partialDeepStrictEqual(view, {
+    status: ReportStatus.Approved,
+    totalCents: 990_00,
+    history: [{ status: ReportStatus.Approved, by: manager.name, comment }],
+  });
+  assert(Array.isArray(expenses));
+  assert.equal(expenses.length, lines.length);
+  assert(expenses.every((expense) => isRecord(expense) && expense.description === description));
+  console.log("ok: a report near the size limits is approved, with the longest comment");
 };
 
 /**
@@ -452,6 +475,7 @@ await withTestUsers(
       checkBadRequests(employee),
       checkLogs(employee),
       checkAccess(employee, other, manager),
+      checkLargestReport(employee, manager),
       ...reviews.map((review) => checkReview(employee, review)),
       ...DECISION_STATUSES.map((decision) => checkDecision(employee, manager, decision)),
     ]);
