@@ -126,11 +126,11 @@ Create a folder when its first file needs it.
 
 ## 9. TypeScript
 
-- No `any`. Validate external input once, where it enters. Explain every `as` cast.
-- Explicit return types on exported functions, `readonly` by default, `async`/`await` only.
-- Derive types from one source instead of repeating values. Use lookup tables, not `switch`.
-- Every regex has a comment with a match, a non-match and a tester link.
-- Comments give the reason, not what the code already says.
-- Group tests with `describe` only when a file covers several functions or resources and one of
-  them has two or more tests. Name the group after it. Otherwise keep tests flat.
-- Use `test.each` for cases that differ only in their data.
+- **Strict Type Safety:** No `any`, `@ts-ignore`, or non-null assertions (`!`). Validate untrusted input (API responses, `JSON.parse`, `process.env`, user payloads) once at the entry boundary. Only use `as` when `satisfies` or type guards cannot apply, and add a comment explaining why the cast is guaranteed safe at runtime.
+- **Functions & Syntax:** Use `const` arrow functions (`export const fn = (params): ReturnType => { ... }`) rather than `function` declarations. Declare explicit return types on all exported functions.
+- **Module Boundaries & Exports:** Organize features into module directories (e.g., `moduleX/`) with an `index.ts` barrel file that explicitly re-exports the module's public functions and types (avoid `export *`). Consumers outside the module must import from the module root (`./moduleX`), never deep-importing internal files (`./moduleX/internal`). Use named exports exclusively (no `export default`).
+- **Immutability & Async:** Use `readonly` properties and `ReadonlyArray` by default. Use `async`/`await` exclusively for promises (no `.then()` or `.catch()` chains).
+- **Single Source of Truth:** Derive types from one canonical source (`as const`, validation schemas, or `typeof`) rather than duplicating literal unions. Use exhaustive lookup tables (`satisfies Record<Key, Value>`) instead of `switch` statements.
+- **State Modeling:** Model mutually exclusive states as discriminated unions with a literal `kind` or `status` field—never bags of optional properties.
+- **Documentation & Regex:** Comments must explain *why* a decision was made, never *what* the code already states. Every regular expression requires a comment with an example match, an example non-match, and a regex tester URL.
+- **Test Structure:** Always group tests inside a top-level `describe` block named after the function, module, or resource under test (use nested `describe` blocks per function when a file covers multiple functions). Use `test.each` for test cases that differ only in input and expected data.
