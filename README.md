@@ -3,17 +3,19 @@
 Expense report approval on AWS: DynamoDB, S3, SQS, Lambda, Step Functions, API Gateway and
 CDK. Runs on local AWS (MiniStack) or on a real account with the same code.
 
-Built so far (step 3 of 5): `POST /reports` creates a report and returns a link to upload its CSV.
-Uploading the CSV starts a workflow that checks every expense, and approves reports up to $500.
-Larger ones are marked as pending, but a manager cannot decide on them yet.
+Built so far (step 4 of 5): an employee creates a report and uploads its expenses as a CSV. A
+workflow checks every expense, approves reports up to $500, and makes larger ones wait for a
+manager. The web page is still missing.
 
 ```
-Client -> API Gateway -> Lambda (create-report) -> DynamoDB
+Employee -> API Gateway -> Lambda (create-report) -> DynamoDB
    \- uploads CSV -> S3 -> SQS (+ DLQ) -> Lambda (start-review) -> Step Functions
-                                                                              |- parse the CSV
-                                                                              |- check each expense
-                                                                              |- add up the total
-                                                                              \- save the result -> DynamoDB
+                                                                    |- parse the CSV
+                                                                    |- check each expense
+                                                                    |- add up the total
+                                                                    |- over $500: wait for a manager
+                                                                    \- save the result -> DynamoDB
+Manager -> API Gateway -> Lambda (decide-report) -> resumes the workflow
 ```
 
 ## Use
@@ -68,6 +70,9 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | CloudFormation stack | `ea-dev-expense-approval-stack`                        |
 | DynamoDB table       | `ea-dev-reports-table`                                 |
 | Lambda               | `ea-dev-create-report-post`                            |
+| Lambda               | `ea-dev-list-reports-get`                              |
+| Lambda               | `ea-dev-view-report-get`                               |
+| Lambda               | `ea-dev-decide-report-post`                            |
 | Lambda               | `ea-dev-start-review-queue`                            |
 | Lambda               | `ea-dev-parse-report-step`                             |
 | Lambda               | `ea-dev-check-expense-step`                            |
@@ -114,6 +119,28 @@ curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
 
 S3 then sends an event through the queue, which starts the review. A message that fails three
 times moves to the dead-letter queue, and stays there for 14 days.
+
+### GET /reports?status=PENDING
+
+`200` returns `{"reports": [...]}`: up to 100 reports with that status, oldest first. `status` is
+required, and can be any status from the table below.
+
+### GET /reports/{id}
+
+`200` returns the report with its `expenses` and its `history` of decisions. `404` if there is
+no such report.
+
+### POST /reports/{id}/decision
+
+```bash
+curl -X POST "$API/reports/$ID/decision" -H 'content-type: application/json' \
+  -d '{"decision":"APPROVED","manager":"luis","comment":"ok"}'
+```
+
+`decision` is `APPROVED` or `REJECTED`, and `comment` is optional. `202` means that the decision
+was accepted; the status changes a moment later. `409` means that the report does not wait for a
+decision, for example because another manager was faster. The manager's name is not verified: the
+API has no login yet.
 
 ## Review
 

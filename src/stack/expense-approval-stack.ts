@@ -1,8 +1,5 @@
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
-import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
-import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
-import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { BlockPublicAccess, Bucket, BucketEncryption, EventType } from "aws-cdk-lib/aws-s3";
 import { SqsDestination } from "aws-cdk-lib/aws-s3-notifications";
@@ -11,6 +8,7 @@ import type { Construct } from "constructs";
 import { STATUS_INDEX } from "../types";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
+import { createReportsApi } from "./reports-api";
 import { createReviewWorkflow } from "./review-workflow";
 
 export interface ExpenseApprovalStackProps extends StackProps {
@@ -78,19 +76,6 @@ export class ExpenseApprovalStack extends Stack {
     });
     uploads.addEventNotification(EventType.OBJECT_CREATED, new SqsDestination(uploadsQueue));
 
-    const createReport = createNodeLambda(this, "CreateReport", {
-      stage,
-      name: "create-report",
-      type: "post",
-      entry: "src/backend/api/create-report.ts",
-      environment: { TABLE_NAME: table.tableName, UPLOADS_BUCKET: uploads.bucketName },
-    });
-    table.grant(createReport, "dynamodb:PutItem");
-    // A presigned URL carries the permissions of the function that signed it.
-    createReport.addToRolePolicy(
-      new PolicyStatement({ actions: ["s3:PutObject"], resources: [uploads.arnForObjects("*")] }),
-    );
-
     const workflow = createReviewWorkflow(this, { stage, table, uploads });
 
     const startReview = createNodeLambda(this, "StartReview", {
@@ -105,14 +90,7 @@ export class ExpenseApprovalStack extends Stack {
     workflow.grantStartExecution(startReview);
     startReview.addEventSource(new SqsEventSource(uploadsQueue, { reportBatchItemFailures: true }));
 
-    const api = new HttpApi(this, "ReportsApi", {
-      apiName: resourceName({ stage, name: "reports", type: "api" }),
-    });
-    api.addRoutes({
-      path: "/reports",
-      methods: [HttpMethod.POST],
-      integration: new HttpLambdaIntegration("CreateReportIntegration", createReport),
-    });
+    const api = createReportsApi(this, { stage, table, uploads, workflow });
 
     new CfnOutput(this, StackOutput.TableName, { value: table.tableName });
     new CfnOutput(this, StackOutput.UploadsBucket, { value: uploads.bucketName });

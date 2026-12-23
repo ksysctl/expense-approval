@@ -17,6 +17,8 @@ const readStates = (): Readonly<Record<string, unknown>> => {
 
 const states = readStates();
 
+const ROUTES = ["POST /reports", "GET /reports", "GET /reports/{id}", "POST /reports/{id}/decision"] as const;
+
 describe("ExpenseApprovalStack", () => {
   describe("reports table", () => {
     test("is keyed by pk and sk, and is deleted with the stack", () => {
@@ -152,6 +154,18 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  test("the decide-report Lambda may only read items and resume the workflow", () => {
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      Roles: [{ Ref: Match.stringLikeRegexp("DecideReportRole") }],
+      PolicyDocument: {
+        Statement: [
+          Match.objectLike({ Action: "dynamodb:GetItem", Effect: "Allow" }),
+          Match.objectLike({ Action: "states:SendTaskSuccess", Effect: "Allow" }),
+        ],
+      },
+    });
+  });
+
   describe("review workflow", () => {
     const steps = Object.entries(states).filter(
       ([name, state]) => name !== "MarkFailed" && isRecord(state) && ["Task", "Map"].includes(String(state.Type)),
@@ -192,8 +206,8 @@ describe("ExpenseApprovalStack", () => {
   describe("reports API", () => {
     test("has its name and exactly the expected routes", () => {
       template.hasResourceProperties("AWS::ApiGatewayV2::Api", { Name: "ea-test-reports-api" });
-      template.resourceCountIs("AWS::ApiGatewayV2::Route", 1);
-      template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /reports" });
+      template.resourceCountIs("AWS::ApiGatewayV2::Route", ROUTES.length);
+      ROUTES.forEach((RouteKey) => template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey }));
     });
   });
 });
