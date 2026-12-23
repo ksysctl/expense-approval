@@ -12,14 +12,21 @@ export interface Expense extends Omit<ExpenseRow, "amount"> {
   readonly amountCents: number;
 }
 
+/** Input that breaks the rules: the variant that all the results below share. */
+export interface InvalidInput {
+  readonly kind: "invalid";
+  /** What to tell the employee, one text for each problem. */
+  readonly errors: readonly string[];
+}
+
 export type ExpenseCheck =
   | { readonly kind: "valid"; readonly expense: Expense }
-  | { readonly kind: "invalid"; readonly errors: readonly string[] };
+  | InvalidInput;
 
 export type ParsedCsv =
   | { readonly kind: "valid"; readonly rows: readonly ExpenseRow[] }
-  | { readonly kind: "invalid"; readonly errors: readonly string[] };
+  | InvalidInput;
 
 export type ReviewSummary =
   | { readonly kind: "valid"; readonly expenses: readonly Expense[]; readonly totalCents: number }
-  | { readonly kind: "invalid"; readonly errors: readonly string[] };
+  | InvalidInput;

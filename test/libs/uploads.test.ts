@@ -11,13 +11,20 @@ const s3Event = (...keys: readonly string[]): string =>
   JSON.stringify({ Records: keys.map((key) => ({ s3: { object: { key } } })) });
 
 describe("uploads", () => {
-  test("reportIdFromKey reverses uploadKey", () => {
-    expect(uploadKey("42")).toBe("42.csv");
-    expect(reportIdFromKey(uploadKey("42"))).toBe("42");
+  describe("uploadKey", () => {
+    test("names the file after the report", () => {
+      expect(uploadKey("42")).toBe("42.csv");
+    });
   });
 
-  test.each(["42.txt", ".csv", ""])("reportIdFromKey rejects the key '%s'", (key) => {
-    expect(() => reportIdFromKey(key)).toThrow("is not the key of an upload");
+  describe("reportIdFromKey", () => {
+    test("reverses uploadKey", () => {
+      expect(reportIdFromKey(uploadKey("42"))).toBe("42");
+    });
+
+    test.each(["42.txt", ".csv", ""])("rejects the key '%s'", (key) => {
+      expect(() => reportIdFromKey(key)).toThrow("is not the key of an upload");
+    });
   });
 
   describe("parseUploadedKeys", () => {

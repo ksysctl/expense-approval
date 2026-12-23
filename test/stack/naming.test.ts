@@ -7,7 +7,7 @@ describe("naming", () => {
       { name: "create-report", type: "post", expected: "ea-dev-create-report-post" },
       { name: "uploads", type: "queue", expected: "ea-dev-uploads-queue" },
       { name: "parse-report", type: "step", expected: "ea-dev-parse-report-step" },
-    { name: "reports", type: "table", expected: "ea-dev-reports-table" },
+      { name: "reports", type: "table", expected: "ea-dev-reports-table" },
     ] as const)("builds $expected", ({ name, type, expected }) => {
       expect(resourceName({ stage: "dev", name, type })).toBe(expected);
     });

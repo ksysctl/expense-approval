@@ -60,58 +60,66 @@ describe("session", () => {
     fetchMock.mockReset();
   });
 
-  test("signs in with PKCE, and returns to where the person was", async () => {
-    const query = await beginSignIn();
-    const token = tokenWith({ username: "josé", exp: IN_AN_HOUR, "cognito:groups": ["managers"] });
-    answer({ access_token: token });
-    const returned = new URLSearchParams({ code: "code", state: query.get("state") ?? "" });
+  describe("finishSignIn", () => {
+    test("signs in with PKCE, and returns to where the person was", async () => {
+      const query = await beginSignIn();
+      const token = tokenWith({ username: "josé", exp: IN_AN_HOUR, "cognito:groups": ["managers"] });
+      answer({ access_token: token });
+      const returned = new URLSearchParams({ code: "code", state: query.get("state") ?? "" });
 
-    expect(await finishSignIn(CONFIG, returned)).toBe("#/reports/42");
-    expect(readSession()).toEqual({ token, user: { name: "josé", isManager: true } });
-    const sent = fetchMock.mock.calls[0]?.[1]?.body;
-    assert(sent instanceof URLSearchParams);
-    const challenge = createHash("sha256").update(sent.get("code_verifier") ?? "").digest("base64url");
-    expect(query.get("code_challenge")).toBe(challenge);
+      expect(await finishSignIn(CONFIG, returned)).toBe("#/reports/42");
+      expect(readSession()).toEqual({ token, user: { name: "josé", isManager: true } });
+      const sent = fetchMock.mock.calls[0]?.[1]?.body;
+      assert(sent instanceof URLSearchParams);
+      const challenge = createHash("sha256").update(sent.get("code_verifier") ?? "").digest("base64url");
+      expect(query.get("code_challenge")).toBe(challenge);
+    });
+
+    test.each([
+      { name: "another state", returned: "code=code&state=other" },
+      { name: "no code", returned: "error=access_denied" },
+    ])("refuses a return with $name", async ({ returned }) => {
+      await beginSignIn();
+      await expect(finishSignIn(CONFIG, new URLSearchParams(returned))).rejects.toThrow("did not finish");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test("refuses a return that this tab did not start", async () => {
+      await expect(finishSignIn(CONFIG, new URLSearchParams({ code: "code" }))).rejects.toThrow("did not finish");
+    });
+
+    test("fails when Cognito refuses the code", async () => {
+      const state = (await beginSignIn()).get("state") ?? "";
+      answer({ error: "invalid_grant" }, 400);
+      await expect(finishSignIn(CONFIG, new URLSearchParams({ code: "code", state }))).rejects.toThrow("did not finish");
+    });
   });
 
-  test.each([
-    { name: "another state", returned: "code=code&state=other" },
-    { name: "no code", returned: "error=access_denied" },
-  ])("refuses a return with $name", async ({ returned }) => {
-    await beginSignIn();
-    await expect(finishSignIn(CONFIG, new URLSearchParams(returned))).rejects.toThrow("did not finish");
-    expect(fetchMock).not.toHaveBeenCalled();
+  describe("readSession", () => {
+    test("an employee is not a manager", async () => {
+      await signInWith(tokenWith({ username: "ana", exp: IN_AN_HOUR }));
+      expect(readSession()?.user).toEqual({ name: "ana", isManager: false });
+    });
+
+    test("is undefined when the token has expired", async () => {
+      await signInWith(tokenWith({ username: "ana", exp: 1 }));
+      expect(readSession()).toBeUndefined();
+    });
   });
 
-  test("refuses a return that this tab did not start", async () => {
-    await expect(finishSignIn(CONFIG, new URLSearchParams({ code: "code" }))).rejects.toThrow("did not finish");
+  describe("signOut", () => {
+    test("ends the session here and in Cognito", async () => {
+      await signInWith(tokenWith({ username: "ana", exp: IN_AN_HOUR }));
+      expect(signOut(CONFIG)).toBe("https://login/logout?client_id=client&logout_uri=https%3A%2F%2Fpage%2F");
+      expect(readSession()).toBeUndefined();
+    });
   });
 
-  test("fails when Cognito refuses the code", async () => {
-    const state = (await beginSignIn()).get("state") ?? "";
-    answer({ error: "invalid_grant" }, 400);
-    await expect(finishSignIn(CONFIG, new URLSearchParams({ code: "code", state }))).rejects.toThrow("did not finish");
-  });
-
-  test("an employee is not a manager", async () => {
-    await signInWith(tokenWith({ username: "ana", exp: IN_AN_HOUR }));
-    expect(readSession()?.user).toEqual({ name: "ana", isManager: false });
-  });
-
-  test("ends when the token expires", async () => {
-    await signInWith(tokenWith({ username: "ana", exp: 1 }));
-    expect(readSession()).toBeUndefined();
-  });
-
-  test("ends on sign-out, here and in Cognito", async () => {
-    await signInWith(tokenWith({ username: "ana", exp: IN_AN_HOUR }));
-    expect(signOut(CONFIG)).toBe("https://login/logout?client_id=client&logout_uri=https%3A%2F%2Fpage%2F");
-    expect(readSession()).toBeUndefined();
-  });
-
-  test("clearSession forgets the token", async () => {
-    await signInWith(tokenWith({ username: "ana", exp: IN_AN_HOUR }));
-    clearSession();
-    expect(readSession()).toBeUndefined();
+  describe("clearSession", () => {
+    test("forgets the token", async () => {
+      await signInWith(tokenWith({ username: "ana", exp: IN_AN_HOUR }));
+      clearSession();
+      expect(readSession()).toBeUndefined();
+    });
   });
 });

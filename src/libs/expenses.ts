@@ -3,6 +3,7 @@ import {
   EXPENSE_COLUMNS,
   type ExpenseCheck,
   type ExpenseRow,
+  type InvalidInput,
   type ParsedCsv,
   type ReviewSummary,
 } from "../types";
@@ -22,13 +23,9 @@ const AMOUNT_PATTERN = /^\d{1,7}(\.\d{1,2})?$/;
  * Builds the result for input that breaks the rules.
  *
  * @param {...string} errors - What to tell the employee, one text for each problem.
- * @returns {{ readonly kind: "invalid"; readonly errors: readonly string[] }} The `invalid` variant
- *   that all the checks share.
+ * @returns {InvalidInput} The `invalid` variant that all the checks share.
  */
-const invalid = (...errors: readonly string[]): { readonly kind: "invalid"; readonly errors: readonly string[] } => ({
-  kind: "invalid",
-  errors,
-});
+const invalid = (...errors: readonly string[]): InvalidInput => ({ kind: "invalid", errors });
 
 /**
  * Each record starts with its line number in the file, for the error messages.

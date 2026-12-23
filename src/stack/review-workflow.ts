@@ -1,6 +1,7 @@
 import { Duration } from "aws-cdk-lib";
 import type { ITable } from "aws-cdk-lib/aws-dynamodb";
 import { PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
+import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
 import {
   Choice,
@@ -59,7 +60,7 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
    *   reads.
    * @returns {NodejsFunction} The step's function.
    */
-  const step = (id: string, name: string, environment: Readonly<Record<string, string>> = {}) =>
+  const step = (id: string, name: string, environment: Readonly<Record<string, string>> = {}): NodejsFunction =>
     createNodeLambda(scope, id, {
       stage,
       name,

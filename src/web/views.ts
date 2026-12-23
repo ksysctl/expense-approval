@@ -14,9 +14,8 @@ const EXAMPLE_CSV = `${EXPENSE_COLUMNS.join()}\n2026-12-01,taxi,Airport,25.50\n2
  * @returns {HTMLElement} The table in its scrolling box.
  */
 const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<Node | string>>): HTMLElement => {
-  // The amount is always the last column.
   /**
-   * A cell of the table, aligned as an amount if it is in the last column.
+   * A cell of the table. The amount is always the last column, so that one is aligned as such.
    *
    * @param {"td" | "th"} tag - `th` for a title, `td` for a value.
    * @param {Node | string} content - What the cell shows.

@@ -1,4 +1,13 @@
-import { HttpStatus, isRecord, ReportStatus, type Decision, type Expense, type NewReport, type Report } from "../types";
+import {
+  DECISION_STATUSES,
+  HttpStatus,
+  isRecord,
+  ReportStatus,
+  type Decision,
+  type Expense,
+  type NewReport,
+  type Report,
+} from "../types";
 
 /** A report as the API lists it. It has a total or errors only after its review. */
 export interface ReportSummary extends Report {
@@ -60,6 +69,7 @@ export interface ReportsClient {
 }
 
 const STATUSES: readonly unknown[] = Object.values(ReportStatus);
+const FINAL_STATUSES: readonly unknown[] = DECISION_STATUSES;
 
 /**
  * Checks that the value is an object, and that all these fields are text.
@@ -103,21 +113,26 @@ const isSummary = (value: unknown): value is ReportSummary =>
   (value.errors === undefined || isListOf(value.errors, isText));
 
 /**
- * Checks the fields of an expense that the page shows.
+ * Checks an expense from the API.
  *
  * @param {unknown} value - Anything from the API.
  * @returns {value is Expense} Whether the page can show it as an expense.
  */
 const isExpense = (value: unknown): value is Expense =>
-  hasTexts(value, "date", "category", "description") && typeof value.amountCents === "number";
+  hasTexts(value, "date", "category", "description") &&
+  typeof value.line === "number" &&
+  typeof value.amountCents === "number";
 
 /**
- * Checks the fields of a decision that the page needs.
+ * Checks a decision from the API. The page has a text for each known status, and only for those.
  *
  * @param {unknown} value - Anything from the API.
  * @returns {value is Decision} Whether the page can show it in the history.
  */
-const isDecision = (value: unknown): value is Decision => hasTexts(value, "status", "by", "at");
+const isDecision = (value: unknown): value is Decision =>
+  hasTexts(value, "by", "at") &&
+  FINAL_STATUSES.includes(value.status) &&
+  (value.comment === undefined || isText(value.comment));
 
 /**
  * Checks a report from the API with its expenses and history.

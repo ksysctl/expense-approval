@@ -15,6 +15,8 @@ const SUMMARY = {
   totalCents: 90_000,
 };
 const VIEW = { ...SUMMARY, expenses: [], history: [] };
+const EXPENSE = { date: "2026-12-01", category: "taxi", description: "Airport", amountCents: 90_000 };
+const DECISION = { status: "APPROVED", by: "luis", at: "2026-12-23T10:00:00.000Z" };
 
 /**
  * Fakes the server's next answer.
@@ -51,6 +53,12 @@ describe("reports client", () => {
     answer(VIEW);
     expect(await client.view("4/2")).toEqual(VIEW);
     expect(fetchMock).toHaveBeenCalledWith("https://api/reports/4%2F2", { headers: { authorization: "Bearer token" } });
+  });
+
+  test("view returns the expenses and the history", async () => {
+    const view = { ...VIEW, expenses: [{ ...EXPENSE, line: 2 }], history: [DECISION, { ...DECISION, comment: "ok" }] };
+    answer(view);
+    expect(await client.view("42")).toEqual(view);
   });
 
   test("listPending returns the reports", async () => {
@@ -92,6 +100,10 @@ describe("reports client", () => {
     { name: "an unknown status", body: { ...VIEW, status: "NEW" } },
     { name: "no expenses", body: SUMMARY },
     { name: "a broken expense", body: { ...VIEW, expenses: [{}] } },
+    { name: "an expense without its line", body: { ...VIEW, expenses: [EXPENSE] } },
+    { name: "an unknown decision", body: { ...VIEW, history: [{ ...DECISION, status: "NEW" }] } },
+    { name: "a decision that is not final", body: { ...VIEW, history: [{ ...DECISION, status: "PENDING" }] } },
+    { name: "a broken comment", body: { ...VIEW, history: [{ ...DECISION, comment: 5 }] } },
   ])("refuses an answer with $name", async ({ body }) => {
     answer(body);
     await expect(client.view("42")).rejects.toThrow("unexpected answer");

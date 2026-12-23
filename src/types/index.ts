@@ -5,6 +5,7 @@ export {
   type ExpenseCheck,
   type ExpenseColumn,
   type ExpenseRow,
+  type InvalidInput,
   type ParsedCsv,
   type ReviewSummary,
 } from "./expense";
