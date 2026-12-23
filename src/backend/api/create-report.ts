@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { InvalidReportError, parseNewReport, ReportStatus, toReportItem, type Report } from "../reports";
+import { InvalidReportError, parseNewReport, toReportItem } from "../../libs/reports";
+import { ReportStatus, type Report } from "../../types/report";
 
 const HttpStatus = { Created: 201, BadRequest: 400 } as const;
 

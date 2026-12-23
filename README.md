@@ -96,7 +96,19 @@ npm test            # handler and stack tests; no AWS needed
 npm run typecheck
 ```
 
-- `src/stack/`: the CDK app, stack and names
-- `src/`, other folders: Lambda code
+`src/` and `test/` have the same groups. A folder is added when a step first needs it.
+
+| Folder                    | Contents                              |
+|---------------------------|---------------------------------------|
+| `stack/`                  | CDK app, stack and names              |
+| `backend/api/`            | Lambdas behind REST endpoints         |
+| `backend/queue/`          | Lambdas that read a queue             |
+| `backend/triggers/`       | Lambdas run by an event or a schedule |
+| `backend/step-functions/` | Lambdas that are workflow steps       |
+| `libs/`                   | code shared by the Lambdas            |
+| `types/`                  | shared types and their constants      |
+
+Also:
+
 - `scripts/`: deploy, destroy and end-to-end check
 - `AGENTS.md`: conventions for this repo; `CLAUDE.md` loads it into Claude Code

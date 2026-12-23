@@ -32,7 +32,7 @@ export class ExpenseApprovalStack extends Stack {
         assumedBy: new ServicePrincipal("lambda.amazonaws.com"),
         managedPolicies: [ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaBasicExecutionRole")],
       }),
-      entry: "src/handlers/create-report.ts",
+      entry: "src/backend/api/create-report.ts",
       runtime: Runtime.NODEJS_24_X,
       environment: { TABLE_NAME: table.tableName },
       // MiniStack runs Lambdas as local processes, without the AWS SDK that the

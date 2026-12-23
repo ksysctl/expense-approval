@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { REPORT_SORT_KEY } from "../src/reports";
+import { REPORT_SORT_KEY } from "../src/types/report";
 import { apiUrl, readOutput } from "./outputs";
 
 const HttpStatus = { Created: 201, BadRequest: 400 } as const;

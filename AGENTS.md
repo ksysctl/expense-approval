@@ -73,7 +73,21 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 - CloudFormation cannot replace a resource that keeps its fixed name. Say so before changing
   something that forces a replacement, such as table keys.
 
-## 7. AWS
+## 7. Folders
+
+`src/` and `test/` have the same groups, and a test has the same path as the file it covers:
+`src/libs/reports.ts` is tested by `test/libs/reports.test.ts`.
+
+- `stack/`: CDK only. Nothing in the other folders imports it.
+- `backend/`: one folder per way to start a Lambda: `api/`, `queue/`, `triggers/`,
+  `step-functions/`. Handlers do not import each other.
+- `libs/`: code shared by the Lambdas.
+- `types/`: shared types and the constants they derive from. Types used by one file stay in it.
+  The typecheck covers them, so they need no tests of their own.
+
+Create a folder when its first file needs it.
+
+## 8. AWS
 
 **Infrastructure**
 - Everything is defined in CDK. Never create or change a resource in a console or with a
@@ -93,7 +107,8 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 - The API has no authentication yet. Say so whenever a deploy to real AWS comes up.
 
 **Lambda**
-- One handler per file in `src/handlers/`. Keep parsing and rules in plain functions in `src/`.
+- One handler per file in `src/backend/<group>/`. Keep parsing and rules in plain functions in
+  `src/libs/`.
 - Create SDK clients outside the handler, so warm starts reuse them.
 - Bad input returns a 400 with a clear message. Rethrow anything unexpected, so it is logged
   and retried or returned as a 500.
@@ -109,7 +124,7 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 - One table. Items of a report share `pk` (`REPORT#<id>`), and `sk` tells them apart.
 - Start from the access pattern. Use a query or an index, never a scan, in request paths.
 
-## 8. TypeScript
+## 9. TypeScript
 
 - No `any`. Validate external input once, where it enters. Explain every `as` cast.
 - Explicit return types on exported functions, `readonly` by default, `async`/`await` only.
