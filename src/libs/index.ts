@@ -1,11 +1,12 @@
 export { ApiHandler, type ApiResult } from "./api-handler";
+export { readCursor, toCursor } from "./cursors";
 export { parseDecision } from "./decisions";
 export { requireEnv } from "./env";
 export { checkExpense, MAX_EXPENSES, parseExpenseCsv, summarizeChecks } from "./expenses";
 export { readJsonBody, RequestError, requireText, type JsonObject } from "./http";
 export { LocalHandler, readStepIds, type InvocationContext } from "./local-handler";
 export { Logger, type LogFields } from "./logger";
-export { ReportStore } from "./report-store";
+export { ReportStore, type ReportPage } from "./report-store";
 export {
   approvalKey,
   expenseKey,

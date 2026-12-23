@@ -7,6 +7,7 @@ import {
   decisionForm,
   menuItems,
   newReportView,
+  NEXT_PAGE,
   ownReportNote,
   reportDetails,
   signInView,
@@ -119,11 +120,13 @@ const followReport = async (
 };
 
 /**
- * Opens the list of reports that wait for a manager.
+ * Opens a page of the reports that wait for a manager.
  *
  * @param {Visit} visit - The visit to the list.
+ * @param {string} [cursor] - Where the page starts. Without it, the first page.
  */
-const showApprovals = async (visit: Visit): Promise<void> => visit.show(approvalsView(await client.listPending()));
+const showApprovals = async (visit: Visit, cursor?: string): Promise<void> =>
+  visit.show(approvalsView(await client.listPending(cursor), !cursor));
 
 /**
  * Opens a report for a manager, with the form to decide on it if it is pending.
@@ -146,10 +149,11 @@ const showDecision = async (visit: Visit, id: string): Promise<void> => {
  */
 const showNew = async (visit: Visit): Promise<void> => visit.show(newReportView(client, visit.openReport));
 
-const ROUTES: Readonly<Record<string, (visit: Visit, id?: string) => Promise<void>>> = {
+const ROUTES: Readonly<Record<string, (visit: Visit, id?: string, cursor?: string) => Promise<void>>> = {
   new: showNew,
   reports: (visit, id) => (id ? followReport(visit, id) : showNew(visit)),
-  approvals: (visit, id) => (id ? showDecision(visit, id) : showApprovals(visit)),
+  approvals: (visit, id, cursor) =>
+    (id && id !== NEXT_PAGE ? showDecision(visit, id) : showApprovals(visit, cursor)),
 };
 
 /** Opens the view with the sign-in button. */
@@ -169,13 +173,13 @@ const openRoute = async (): Promise<void> => {
 
   if (!session) return showSignIn();
 
-  const [, name = "", id] = location.hash.split("/");
+  const [, name = "", id, cursor] = location.hash.split("/");
   document.querySelectorAll("nav a").forEach((link) => {
     if (link.getAttribute("href") === `#/${name || "new"}`) link.setAttribute("aria-current", "page");
   });
 
   try {
-    await (ROUTES[name] ?? showNew)(visit, id);
+    await (ROUTES[name] ?? showNew)(visit, id, cursor);
   } catch (err) {
     if (!visit.isOpen()) return;
     // The API refused the token, so signing in again is what helps.

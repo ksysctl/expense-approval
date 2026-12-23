@@ -15,13 +15,25 @@ import {
   LogLevel,
   Map,
   StateMachine,
+  Succeed,
   TaskInput,
   Timeout,
   type TaskStateBase,
 } from "aws-cdk-lib/aws-stepfunctions";
-import { DynamoAttributeValue, DynamoUpdateItem, LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
+import {
+  DynamoAttributeValue,
+  DynamoDeleteItem,
+  DynamoUpdateItem,
+  LambdaInvoke,
+} from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
-import { REPORT_PK_PREFIX, REPORT_SORT_KEY, ReportStatus, type Decision } from "../types";
+import {
+  APPROVAL_SORT_KEY,
+  REPORT_PK_PREFIX,
+  REPORT_SORT_KEY,
+  ReportStatus,
+  type Decision,
+} from "../types";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 
@@ -37,12 +49,19 @@ const AUTO_APPROVE_LIMIT_CENTS = 500_00;
 
 const DECISION_TIME_LIMIT = Duration.days(7);
 
+// Every step replaces the result of the one before it. Step Functions fails an execution whose state
+// is over 256 KiB, and a second copy of the expenses could reach that.
+const REVIEW_PATH = "$.review";
+
 const RETRY = {
   errors: [Errors.ALL],
   interval: Duration.seconds(1),
   maxAttempts: 2,
   backoffRate: 2,
 };
+
+// How Step Functions names a refused condition. Another try would be refused too.
+const CONDITION_REFUSED = "DynamoDB.ConditionalCheckFailedException";
 
 /**
  * Checks an uploaded report, and approves it if it is small or a manager agrees. Input: `{ reportId
@@ -84,19 +103,18 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
   table.grant(saveResult, "dynamodb:PutItem", "dynamodb:UpdateItem");
 
   const requestApproval = step("RequestApproval", "request-approval", { TABLE_NAME: table.tableName });
-  table.grant(requestApproval, "dynamodb:PutItem");
+  table.grant(requestApproval, "dynamodb:PutItem", "dynamodb:UpdateItem");
   const saveDecision = step("SaveDecision", "save-decision", { TABLE_NAME: table.tableName });
   table.grant(saveDecision, "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem");
 
-  const markFailed = new DynamoUpdateItem(scope, "MarkFailed", {
+  const pk = DynamoAttributeValue.fromString(
+    JsonPath.format(`${REPORT_PK_PREFIX}{}`, JsonPath.stringAt("$.reportId")),
+  );
+  // The token resumes nothing once the workflow ends, and a failed report must not look pending.
+  const dropApproval = new DynamoDeleteItem(scope, "DropApproval", {
     table,
-    key: {
-      pk: DynamoAttributeValue.fromString(JsonPath.format(`${REPORT_PK_PREFIX}{}`, JsonPath.stringAt("$.reportId"))),
-      sk: DynamoAttributeValue.fromString(REPORT_SORT_KEY),
-    },
-    updateExpression: "SET #status = :failed",
-    expressionAttributeNames: { "#status": "status" },
-    expressionAttributeValues: { ":failed": DynamoAttributeValue.fromString(ReportStatus.Failed) },
+    key: { pk, sk: DynamoAttributeValue.fromString(APPROVAL_SORT_KEY) },
+    resultPath: JsonPath.DISCARD,
   })
     .addRetry(RETRY)
     .next(new Fail(scope, "ReviewFailed", {
@@ -104,23 +122,45 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
       cause: "A step failed after its retries",
     }));
 
+  const markFailed = new DynamoUpdateItem(scope, "MarkFailed", {
+    table,
+    key: { pk, sk: DynamoAttributeValue.fromString(REPORT_SORT_KEY) },
+    updateExpression: "SET #status = :failed",
+    // A step can save the outcome and still fail, if the answer gets lost. That outcome stays.
+    // "Failed" is allowed too, because the answer to this update can also get lost.
+    conditionExpression: "#status IN (:uploaded, :pending, :failed)",
+    expressionAttributeNames: { "#status": "status" },
+    expressionAttributeValues: {
+      ":uploaded": DynamoAttributeValue.fromString(ReportStatus.Uploaded),
+      ":pending": DynamoAttributeValue.fromString(ReportStatus.Pending),
+      ":failed": DynamoAttributeValue.fromString(ReportStatus.Failed),
+    },
+    resultPath: JsonPath.DISCARD,
+  })
+    .addRetry({ errors: [CONDITION_REFUSED], maxAttempts: 0 })
+    .addRetry(RETRY)
+    // Nothing to clean up: a decision is saved in one transaction with its history and without its
+    // token.
+    .addCatch(new Succeed(scope, "OutcomeAlreadySaved"), { errors: [CONDITION_REFUSED] });
+  markFailed.next(dropApproval);
+
   const onFailure = { errors: [Errors.ALL], resultPath: "$.error" };
 
   const parseCsv = new LambdaInvoke(scope, "ParseCsv", {
     lambdaFunction: parseReport,
     payloadResponseOnly: true,
-    resultPath: "$.parsed",
+    resultPath: REVIEW_PATH,
   })
     .addRetry(RETRY)
     .addCatch(markFailed, onFailure);
 
   const checkExpenses = new Map(scope, "CheckExpenses", {
-    itemsPath: "$.parsed.rows",
+    itemsPath: `${REVIEW_PATH}.rows`,
     itemSelector: {
       reportId: JsonPath.stringAt("$.reportId"),
       row: JsonPath.objectAt("$$.Map.Item.Value"),
     },
-    resultPath: "$.checks",
+    resultPath: REVIEW_PATH,
   })
     .itemProcessor(
       new LambdaInvoke(scope, "CheckOneExpense", {
@@ -136,33 +176,33 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     lambdaFunction: summarizeReport,
     payload: TaskInput.fromObject({
       reportId: JsonPath.stringAt("$.reportId"),
-      checks: JsonPath.objectAt("$.checks"),
+      checks: JsonPath.objectAt(REVIEW_PATH),
     }),
     payloadResponseOnly: true,
-    resultPath: "$.summary",
+    resultPath: REVIEW_PATH,
   })
     .addRetry(RETRY)
     .addCatch(markFailed, onFailure);
 
   /**
-   * A state that saves the outcome of the automatic checks. A state has one successor, so each
-   * branch needs its own.
+   * A state that saves the outcome of the automatic checks, and then drops it from the workflow's
+   * state. A state has one successor, so each branch needs its own.
    *
    * @param {string} id - The state's name in the workflow.
    * @param {ReportStatus} status - The status that the report gets.
-   * @param {string} summaryPath - Where the state's input has the result of the checks.
    * @returns {TaskStateBase} The state, with retries and failure handling.
    */
-  const save = (id: string, status: ReportStatus, summaryPath: string): TaskStateBase =>
+  const save = (id: string, status: ReportStatus): TaskStateBase =>
     new LambdaInvoke(scope, id, {
       lambdaFunction: saveResult,
       payload: TaskInput.fromObject({
         reportId: JsonPath.stringAt("$.reportId"),
         status,
-        summary: JsonPath.objectAt(summaryPath),
+        summary: JsonPath.objectAt(REVIEW_PATH),
       }),
       payloadResponseOnly: true,
-      resultPath: JsonPath.DISCARD,
+      // The step returns nothing, so this replaces the expenses with null.
+      resultPath: REVIEW_PATH,
     })
       .addRetry(RETRY)
       .addCatch(markFailed, onFailure);
@@ -207,25 +247,27 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     .addCatch(saveDecisionAs("RejectExpired", expired), { ...onFailure, errors: [Errors.TIMEOUT] })
     .addCatch(markFailed, onFailure);
 
-  const leaveForManager = save("LeaveForManager", ReportStatus.Pending, "$.summary")
+  // Not pending yet: WaitForManager does that together with the token, so nobody is asked for a
+  // decision that the workflow cannot take. One transaction for all has no room for 99 expenses.
+  const leaveForManager = save("LeaveForManager", ReportStatus.Uploaded)
     .next(waitForManager)
     .next(saveDecisionAs("ApplyDecision", JsonPath.objectAt("$.decision")));
 
   const definition = parseCsv.next(
     new Choice(scope, "IsFileReadable")
-      .when(Condition.stringEquals("$.parsed.kind", "invalid"), save("RejectFile", ReportStatus.Rejected, "$.parsed"))
+      .when(Condition.stringEquals(`${REVIEW_PATH}.kind`, "invalid"), save("RejectFile", ReportStatus.Rejected))
       .otherwise(
         checkExpenses.next(summarize).next(
           new Choice(scope, "NeedsManager")
             .when(
-              Condition.stringEquals("$.summary.kind", "invalid"),
-              save("RejectExpenses", ReportStatus.Rejected, "$.summary"),
+              Condition.stringEquals(`${REVIEW_PATH}.kind`, "invalid"),
+              save("RejectExpenses", ReportStatus.Rejected),
             )
             .when(
-              Condition.numberGreaterThan("$.summary.totalCents", AUTO_APPROVE_LIMIT_CENTS),
+              Condition.numberGreaterThan(`${REVIEW_PATH}.totalCents`, AUTO_APPROVE_LIMIT_CENTS),
               leaveForManager,
             )
-            .otherwise(save("AutoApprove", ReportStatus.Approved, "$.summary")),
+            .otherwise(save("AutoApprove", ReportStatus.Approved)),
         ),
       ),
   );

@@ -60,10 +60,10 @@ describe("Table", () => {
     expect(await table.get(key)).toEqual(item);
   });
 
-  test("query returns the items, or an empty list", async () => {
-    expect(await table.query(query)).toEqual([]);
-    send.mockImplementation(async () => ({ Items: [item] }));
-    expect(await table.query(query)).toEqual([item]);
+  test("query returns the items, and where the next page starts", async () => {
+    expect(await table.query(query)).toEqual({ items: [] });
+    send.mockImplementation(async () => ({ Items: [item], LastEvaluatedKey: key }));
+    expect(await table.query(query)).toEqual({ items: [item], lastKey: key });
   });
 
   test("transact sends all writes together, in order", async () => {

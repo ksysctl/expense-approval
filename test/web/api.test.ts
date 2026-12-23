@@ -49,7 +49,17 @@ describe("reports client", () => {
     const csv = new Blob(["date"]);
 
     expect(await client.submit({ title: "Trip" }, csv)).toBe("42");
-    expect(fetchMock).toHaveBeenLastCalledWith("https://upload", { method: "PUT", body: csv });
+    expect(fetchMock).toHaveBeenLastCalledWith("https://upload", {
+      method: "PUT",
+      headers: { "if-none-match": "*" },
+      body: csv,
+    });
+  });
+
+  test("submit succeeds when the browser repeated an upload that was already stored", async () => {
+    answer({ id: "42", uploadUrl: "https://upload" }, 201);
+    fetchMock.mockImplementationOnce(async () => new Response("", { status: 412 }));
+    expect(await client.submit({ title: "Trip" }, new Blob())).toBe("42");
   });
 
   test("submit fails when the upload is refused", async () => {
@@ -74,9 +84,19 @@ describe("reports client", () => {
     expect(await client.view("42")).toEqual(view);
   });
 
-  test("listPending returns the reports", async () => {
-    answer({ reports: [SUMMARY] });
-    expect(await client.listPending()).toEqual([SUMMARY]);
+  test("listPending returns a page, and asks for the next one with its cursor", async () => {
+    answer({ reports: [SUMMARY], nextCursor: "a&b" });
+    expect(await client.listPending()).toEqual({ reports: [SUMMARY], nextCursor: "a&b" });
+    expect(fetchMock).toHaveBeenLastCalledWith("https://api/reports?status=PENDING", expect.anything());
+
+    answer({ reports: [] });
+    expect(await client.listPending("a&b")).toEqual({ reports: [] });
+    expect(fetchMock).toHaveBeenLastCalledWith("https://api/reports?status=PENDING&cursor=a%26b", expect.anything());
+  });
+
+  test("listPending refuses a cursor that is not text", async () => {
+    answer({ reports: [], nextCursor: 5 });
+    await expect(client.listPending()).rejects.toThrow("unexpected answer");
   });
 
   test("decide sends the manager's decision", async () => {

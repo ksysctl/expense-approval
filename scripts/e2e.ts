@@ -2,8 +2,17 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import { CloudWatchLogsClient, FilterLogEventsCommand } from "@aws-sdk/client-cloudwatch-logs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+  DescribeExecutionCommand,
+  ExecutionStatus,
+  SendTaskFailureCommand,
+  SFNClient,
+  TaskDoesNotExist,
+  TaskTimedOut,
+} from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { reportKey, type JsonObject } from "../src/libs";
+import { createS3Client, reportKey, ReportStore, uploadKey, type JsonObject } from "../src/libs";
 import { StackOutput } from "../src/stack";
 import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus, type Decision } from "../src/types";
 import { apiUrl, readOutput } from "./outputs";
@@ -34,11 +43,29 @@ const post = (user: TestUser, path: string, body: object): Promise<Response> =>
     body: JSON.stringify(body),
   });
 
+/**
+ * Uploads a CSV the way the page does, with the header that forbids replacing an earlier one.
+ *
+ * @param {string} uploadUrl - The presigned URL of the report.
+ * @param {string} csv - The content of the file.
+ * @returns {Promise<Response>} The response of S3, whatever its status.
+ */
+const uploadCsv = (uploadUrl: string, csv: string): Promise<Response> =>
+  fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "if-none-match": "*" },
+    body: csv,
+  });
+
+const s3 = createS3Client();
 const logs = new CloudWatchLogsClient();
 const table = DynamoDBDocumentClient.from(new DynamoDBClient());
+const reports = new ReportStore(readOutput(StackOutput.TableName));
+const workflows = new SFNClient();
 
 const POLL_ATTEMPTS = 40;
 const POLL_INTERVAL_MS = 500;
+const INDEX_DEADLINE_MS = 20_000;
 
 const IN_PROGRESS: readonly ReportStatus[] = [ReportStatus.AwaitingUpload, ReportStatus.Uploaded];
 
@@ -140,6 +167,27 @@ const reviews = [
     },
     expenses: 0,
   },
+  {
+    title: "A file over 100 KB",
+    lines: ["x".repeat(100_000)],
+    status: ReportStatus.Rejected,
+    result: { errors: ["the file is larger than 100000 bytes"] },
+    expenses: 0,
+  },
+  {
+    title: "One very long description",
+    lines: [`2026-12-02,hotel,${"a".repeat(99_000)},501`],
+    status: ReportStatus.Pending,
+    result: { totalCents: 501_00 },
+    expenses: 1,
+  },
+  {
+    title: "99 lines with every problem",
+    lines: Array.from({ length: 99 }, () => '" "," "," "," "'),
+    status: ReportStatus.Rejected,
+    result: {},
+    expenses: 0,
+  },
 ] as const;
 
 /**
@@ -153,13 +201,35 @@ const checkReview = async (
   { title, lines, status, result, expenses }: (typeof reviews)[number],
 ): Promise<void> => {
   const { id, uploadUrl } = await createReport(employee, title);
-  const uploaded = await fetch(uploadUrl, { method: "PUT", body: [HEADER, ...lines].join("\n") });
+  const uploaded = await uploadCsv(uploadUrl, [HEADER, ...lines].join("\n"));
   assert(uploaded.ok, `upload failed with ${uploaded.status}`);
   await waitForStatus(id, status);
   const items = await readItems(id);
   assert.partialDeepStrictEqual(items.find((item) => item.id === id), result);
   assert.equal(items.filter((item) => "amountCents" in item).length, expenses);
   console.log(`ok: ${title} -> ${status}`);
+};
+
+/**
+ * Uploads a second CSV before and after the review. The first one must stay, and decide the result.
+ *
+ * @param {TestUser} employee - Who uploads the CSVs.
+ */
+const checkFirstUploadStays = async (employee: TestUser): Promise<void> => {
+  const { id, uploadUrl } = await createReport(employee, "Two uploads");
+  const first = `${HEADER}\n2026-12-01,taxi,Airport,25.50`;
+  const second = `${HEADER}\n2026-12-01,taxi,Airport,499`;
+  assert((await uploadCsv(uploadUrl, first)).ok, "the first upload failed");
+  assert.equal((await uploadCsv(uploadUrl, second)).status, HttpStatus.PreconditionFailed);
+  await waitForStatus(id, ReportStatus.Approved);
+  assert.equal((await uploadCsv(uploadUrl, second)).status, HttpStatus.PreconditionFailed);
+
+  const { Body } = await s3.send(
+    new GetObjectCommand({ Bucket: readOutput(StackOutput.UploadsBucket), Key: uploadKey(id) }),
+  );
+  assert.equal(await Body?.transformToString(), first, "the stored CSV is not the reviewed one");
+  assert.partialDeepStrictEqual((await readItems(id)).find((item) => item.id === id), { totalCents: 25_50 });
+  console.log("ok: a second upload is refused, before and after the review");
 };
 
 /**
@@ -179,37 +249,47 @@ const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
 };
 
 /**
- * Looks for the report where a manager would: in the list of pending ones.
+ * Looks for the report where a manager would: in the list of pending ones, page after page.
  *
  * @param {TestUser} manager - Who reads the list.
  * @param {string} id - The id of the report to look for.
+ * @param {string} [cursor] - Where to start. Without it, on the first page.
  * @returns {Promise<boolean>} Whether the report is in the list.
  */
-const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean> => {
-  const { reports } = await getJson(manager, `/reports?status=${ReportStatus.Pending}`);
+const isListedAsPending = async (manager: TestUser, id: string, cursor?: string): Promise<boolean> => {
+  const query = new URLSearchParams({ status: ReportStatus.Pending, ...(cursor && { cursor }) });
+  const { reports, nextCursor } = await getJson(manager, `/reports?${query}`);
   assert(Array.isArray(reports));
 
-  return reports.some((report) => isRecord(report) && report.id === id);
+  if (reports.some((report) => isRecord(report) && report.id === id)) return true;
+  if (nextCursor === undefined) return false;
+
+  assert(typeof nextCursor === "string", "the cursor is not text");
+
+  return isListedAsPending(manager, id, nextCursor);
 };
 
 /**
- * The report is pending a moment before the workflow waits, so an early decision gets a 409.
+ * Polls until the list has the report, or no longer has it. The index follows the table with a delay.
  *
- * @param {TestUser} manager - Who decides.
+ * @param {TestUser} manager - Who reads the list.
  * @param {string} id - The report's id.
- * @param {object} body - The request body with the decision.
- * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to try after a 409.
- * @returns {Promise<void>} Settles when the API accepts the decision, or the check fails.
+ * @param {boolean} expected - Whether the report has to be in the list.
+ * @param {number} [deadline=Date.now() + INDEX_DEADLINE_MS] - When to give up.
+ * @returns {Promise<void>} Settles when the list is as expected, or the check fails.
  */
-const decide = async (manager: TestUser, id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
-  const { status } = await post(manager, `/reports/${id}/decision`, body);
+const waitForListed = async (
+  manager: TestUser,
+  id: string,
+  expected: boolean,
+  deadline = Date.now() + INDEX_DEADLINE_MS,
+): Promise<void> => {
+  if ((await isListedAsPending(manager, id)) === expected) return;
 
-  if (status === HttpStatus.Accepted) return;
-
-  assert(attempts && status === HttpStatus.Conflict, `the decision got ${status}`);
+  assert(Date.now() < deadline, `the report is ${expected ? "not" : "still"} in the list`);
   await setTimeout(POLL_INTERVAL_MS);
 
-  return decide(manager, id, body, attempts - 1);
+  return waitForListed(manager, id, expected, deadline);
 };
 
 /**
@@ -221,7 +301,7 @@ const decide = async (manager: TestUser, id: string, body: object, attempts = PO
  */
 const createLargeReport = async (user: TestUser, title: string): Promise<string> => {
   const { id, uploadUrl } = await createReport(user, title);
-  await fetch(uploadUrl, { method: "PUT", body: `${HEADER}\n2026-12-02,hotel,Lima,900` });
+  await uploadCsv(uploadUrl, `${HEADER}\n2026-12-02,hotel,Lima,900`);
   await waitForStatus(id, ReportStatus.Pending);
 
   return id;
@@ -240,13 +320,22 @@ const checkDecision = async (
   decision: Decision["status"],
 ): Promise<void> => {
   const id = await createLargeReport(employee, `A manager decides: ${decision}`);
-  assert(await isListedAsPending(manager, id), "the report is not in the list");
+  await waitForListed(manager, id, true);
 
-  await decide(manager, id, { decision, manager: "somebody-else", comment: "checked" });
+  const tooLong = { decision, comment: "a".repeat(1001) };
+  const { status: tooLongStatus } = await post(manager, `/reports/${id}/decision`, tooLong);
+  assert.equal(tooLongStatus, HttpStatus.BadRequest, "a comment that is too long must be refused");
+  // No retry: a pending report must be ready for a decision.
+  const { status: firstStatus } = await post(manager, `/reports/${id}/decision`, {
+    decision,
+    manager: "somebody-else",
+    comment: "checked",
+  });
+  assert.equal(firstStatus, HttpStatus.Accepted);
   const { status: secondStatus } = await post(manager, `/reports/${id}/decision`, { decision });
   assert.equal(secondStatus, HttpStatus.Conflict, "a second decision must be refused");
   await waitForStatus(id, decision, [ReportStatus.Pending]);
-  assert(!(await isListedAsPending(manager, id)), "the report is still in the list");
+  await waitForListed(manager, id, false);
 
   const view = await getJson(employee, `/reports/${id}`);
   assert.partialDeepStrictEqual(view, {
@@ -257,6 +346,137 @@ const checkDecision = async (
   });
   assert(!JSON.stringify(view).includes("taskToken"), "the task token leaked");
   console.log(`ok: a manager decides -> ${decision}`);
+};
+
+/**
+ * Reads the token that the workflow of a pending report waits for.
+ *
+ * @param {string} id - The report's id.
+ * @returns {Promise<string | undefined>} The token, or `undefined` if there is none.
+ */
+const readTaskToken = async (id: string): Promise<string | undefined> => {
+  const approval = (await readItems(id)).find((item) => "taskToken" in item);
+
+  return typeof approval?.taskToken === "string" ? approval.taskToken : undefined;
+};
+
+/**
+ * Makes the waiting step fail, unless it does not wait at this moment.
+ *
+ * @param {string} taskToken - The token of the attempt that must fail.
+ */
+const failWait = async (taskToken: string): Promise<void> => {
+  try {
+    await workflows.send(new SendTaskFailureCommand({ taskToken, error: "EndToEndCheck" }));
+  } catch (err) {
+    // The attempt failed before, and the next one did not start yet.
+    if (!(err instanceof TaskDoesNotExist || err instanceof TaskTimedOut)) throw err;
+  }
+};
+
+/**
+ * Makes every attempt of the waiting step fail, until the workflow has no retries left and ends.
+ *
+ * @param {string} id - The report's id, which is also the execution's name.
+ * @param {string} taskToken - The token of the last known attempt. AWS makes a new one for each,
+ *   and MiniStack repeats the first.
+ * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to try.
+ * @returns {Promise<ExecutionStatus | undefined>} How the workflow ended.
+ */
+const failUntilEnd = async (
+  id: string,
+  taskToken: string,
+  attempts = POLL_ATTEMPTS,
+): Promise<ExecutionStatus | undefined> => {
+  const { status } = await workflows.send(
+    new DescribeExecutionCommand({
+      executionArn: `${readOutput(StackOutput.Workflow).replace(":stateMachine:", ":execution:")}:${id}`,
+    }),
+  );
+
+  if (status !== ExecutionStatus.RUNNING) return status;
+
+  assert(attempts, "the workflow did not end after its step failed");
+  const current = (await readTaskToken(id)) ?? taskToken;
+  await failWait(current);
+  await setTimeout(POLL_INTERVAL_MS);
+
+  return failUntilEnd(id, current, attempts - 1);
+};
+
+/**
+ * Checks that a failure after the token was saved leaves a failed report that nobody can decide on.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ * @param {TestUser} manager - Who tries to decide on it.
+ */
+const checkFailedWait = async (employee: TestUser, manager: TestUser): Promise<void> => {
+  const id = await createLargeReport(employee, "The wait fails");
+  const taskToken = await readTaskToken(id);
+  assert(taskToken, "a pending report must have a token");
+  assert.equal(await failUntilEnd(id, taskToken), ExecutionStatus.FAILED);
+  const items = await readItems(id);
+  assert.equal(items.find((item) => item.id === id)?.status, ReportStatus.Failed);
+  assert(!items.some((item) => "taskToken" in item), "the failed report still has a token");
+  const { status } = await post(manager, `/reports/${id}/decision`, { decision: ReportStatus.Approved });
+  assert.equal(status, HttpStatus.Conflict, "a failed report must refuse a decision");
+  console.log("ok: a failed wait leaves a failed report without a token");
+};
+
+/**
+ * Checks that a failure keeps an outcome that was saved before it. The outcome is written straight to
+ * the table, like a step whose answer got lost.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ */
+const checkSavedOutcome = async (employee: TestUser): Promise<void> => {
+  const id = await createLargeReport(employee, "The outcome was saved");
+  const taskToken = await readTaskToken(id);
+  assert(taskToken, "a pending report must have a token");
+  await reports.saveDecision(id, {
+    status: ReportStatus.Approved,
+    by: "e2e",
+    at: new Date().toISOString(),
+  });
+  assert.equal(await failUntilEnd(id, taskToken), ExecutionStatus.SUCCEEDED);
+  const items = await readItems(id);
+  assert.equal(items.find((item) => item.id === id)?.status, ReportStatus.Approved);
+  assert(!items.some((item) => "taskToken" in item), "the saved outcome has a token again");
+  console.log("ok: a failure does not overwrite a saved outcome");
+};
+
+/**
+ * Follows a report near the size limits to its final status, with the longest comment.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ * @param {TestUser} manager - Who approves it.
+ */
+const checkLargestReport = async (employee: TestUser, manager: TestUser): Promise<void> => {
+  // The file has 87 KB, and its rows 194 KB as JSON: the limits are 100 and 200.
+  const description = `Lima ${"é\u0001a\n".repeat(170)}`;
+  const comment = "é".repeat(1000);
+  const lines = Array.from({ length: 99 }, () => `2026-12-02,hotel,"${description}",10`);
+  const { id, uploadUrl } = await createReport(employee, "Near the size limits");
+  const uploaded = await uploadCsv(uploadUrl, [HEADER, ...lines].join("\n"));
+  assert(uploaded.ok, `upload failed with ${uploaded.status}`);
+  await waitForStatus(id, ReportStatus.Pending);
+  const { status } = await post(manager, `/reports/${id}/decision`, {
+    decision: ReportStatus.Approved,
+    comment,
+  });
+  assert.equal(status, HttpStatus.Accepted);
+  await waitForStatus(id, ReportStatus.Approved, [ReportStatus.Pending]);
+
+  const { expenses, ...view } = await getJson(employee, `/reports/${id}`);
+  assert.partialDeepStrictEqual(view, {
+    status: ReportStatus.Approved,
+    totalCents: 990_00,
+    history: [{ status: ReportStatus.Approved, by: manager.name, comment }],
+  });
+  assert(Array.isArray(expenses));
+  assert.equal(expenses.length, lines.length);
+  assert(expenses.every((expense) => isRecord(expense) && expense.description === description));
+  console.log("ok: a report near the size limits is approved, with the longest comment");
 };
 
 /**
@@ -297,6 +517,11 @@ const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUse
       status: HttpStatus.Forbidden,
     },
     {
+      name: "a manager lists with a broken cursor",
+      response: get(manager, "/reports?status=PENDING&cursor=broken"),
+      status: HttpStatus.BadRequest,
+    },
+    {
       name: "an employee decides",
       response: post(employee, `/reports/${id}/decision`, decision),
       status: HttpStatus.Forbidden,
@@ -327,7 +552,7 @@ const checkPage = async (employee: TestUser): Promise<void> => {
   const preflights = await Promise.all(
     [
       { url: `${apiUrl()}/reports`, method: "POST", header: "authorization,content-type" },
-      { url: uploadUrl, method: "PUT", header: "content-type" },
+      { url: uploadUrl, method: "PUT", header: "content-type,if-none-match" },
     ].map(({ url, method, header }) =>
       fetch(url, {
         method: "OPTIONS",
@@ -359,6 +584,10 @@ const checkBadRequests = async (employee: TestUser): Promise<void> => {
   const { status: untitledStatus } = await post(employee, "/reports", {});
   assert.equal(untitledStatus, HttpStatus.BadRequest);
   console.log("ok: a report without a title is refused");
+
+  const { status: longTitleStatus } = await post(employee, "/reports", { title: "a".repeat(201) });
+  assert.equal(longTitleStatus, HttpStatus.BadRequest);
+  console.log("ok: a report with a title that is too long is refused");
 };
 
 /**
@@ -422,8 +651,12 @@ await withTestUsers(
     await Promise.all([
       checkPage(employee),
       checkBadRequests(employee),
+      checkFirstUploadStays(employee),
       checkLogs(employee),
       checkAccess(employee, other, manager),
+      checkFailedWait(employee, manager),
+      checkSavedOutcome(employee),
+      checkLargestReport(employee, manager),
       ...reviews.map((review) => checkReview(employee, review)),
       ...DECISION_STATUSES.map((decision) => checkDecision(employee, manager, decision)),
     ]);

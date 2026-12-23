@@ -21,9 +21,19 @@ describe("reports", () => {
       }, "ana")).toEqual({ employee: "ana", title: "Trip" });
     });
 
+    test("accepts the longest title, without counting the spaces around it", () => {
+      const title = "é".repeat(200);
+      expect(parseNewReport({ title: ` ${title} ` }, "ana")).toEqual({ employee: "ana", title });
+    });
+
     test.each([
       { name: "no title", body: {}, error: '"title" must be a non-empty string' },
       { name: "a blank title", body: { title: " " }, error: '"title" must be a non-empty string' },
+      {
+        name: "a title that is too long",
+        body: { title: "a".repeat(201) },
+        error: '"title" must have at most 200 characters',
+      },
     ])("rejects $name", ({ body, error }) => {
       expect(() => parseNewReport(body, "ana")).toThrow(new RequestError(HttpStatus.BadRequest, error));
     });

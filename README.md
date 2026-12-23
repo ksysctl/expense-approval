@@ -42,8 +42,29 @@ the first time, it asks for a new password. "New report" has an example CSV to d
 `No such file or directory: 'node'`, run `aws-local stop` and `aws-local start` from a shell
 that has `node`.
 
+`e2e` adds temporary users, and deletes only those that it created. If it reports that a user may be
+left in the user pool, check who that user is before you delete it.
+
 To use the AWS account of your current credentials instead, which can cost money, set
 `TARGET=aws`: `TARGET=aws npm run deploy`. This has not been tested yet.
+
+### Missing outputs
+
+The scripts ask CloudFormation for the names and addresses of the deployed stack, in the account and
+region of the current credentials. They never use a saved copy, so a local and an AWS deployment of
+the same stage cannot be mixed up. Files named `cdk-outputs.<stage>.json` are from older versions:
+they are not read any more, and can be deleted.
+
+If the stack or one of its outputs is missing, `npm run destroy` stops before it deletes anything:
+
+- `there is no ea-<stage>-expense-approval-stack`: it is not deployed there, or `TARGET`, `STAGE`,
+  the credentials or the region are not the ones of the deployment. Correct them and try again.
+- `has no output`: a deploy failed, or was made by an older version. Run `npm run deploy` again, and
+  then `npm run destroy`. If the deploy cannot succeed, remove the stack without emptying its buckets:
+  `npm exec -- scripts/with-target.sh cdk destroy`, with the same `STAGE` and `TARGET`. It asks first.
+  If a bucket still has files, CloudFormation keeps that bucket but deletes the rest, also the table.
+- `The specified bucket does not exist`: an earlier `destroy` stopped halfway, after its buckets were
+  deleted. Use the same command to delete what is left.
 
 ## Stages
 
@@ -146,7 +167,7 @@ curl -X POST "$API/reports" -H "authorization: Bearer $TOKEN" \
 
 `201` returns the report: `id`, `employee`, `title`, `status` (`AWAITING_UPLOAD`), `createdAt`
 and `uploadUrl`. `employee` is the username of the token. `400` returns `{"error": "..."}` when
-the title is missing or blank.
+the title is missing, blank or longer than 200 characters.
 
 ### Upload the CSV
 
@@ -154,8 +175,13 @@ Send the file to `uploadUrl` within 15 minutes. Anyone who has the link can use 
 log or share it.
 
 ```bash
-curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
+curl -X PUT -H 'if-none-match: *' --upload-file expenses.csv "$UPLOAD_URL"
 ```
+
+The `if-none-match: *` header is required. With it, S3 keeps the first file and answers `412` to
+every later upload, so the stored CSV is always the one that was reviewed. The header is part of the
+link's signature, so AWS answers `403` if it is missing. MiniStack does not check signatures: there,
+an upload without the header replaces the file.
 
 S3 then sends an event through the queue, which starts the review. A message that fails three
 times moves to the dead-letter queue, and stays there for 14 days. After fixing the cause, send
@@ -167,8 +193,23 @@ npm run redrive
 
 ### GET /reports?status=PENDING
 
-For managers. `200` returns `{"reports": [...]}`: up to 100 reports with that status, oldest first. `status` is
-required, and can be any status from the table below.
+For managers. `status` is required, and can be any status from the table below. `200` returns one
+page of the reports with that status, oldest first:
+
+```json
+{ "reports": [], "nextCursor": "eyJzdGF0dXMi..." }
+```
+
+A page has up to 100 reports. It can have fewer, or none, and still not be the last one: only a
+missing `nextCursor` means that there are no more. To get the next page, send the cursor back with
+the same status:
+
+```bash
+curl "$API/reports?status=PENDING&cursor=$NEXT_CURSOR" -H "authorization: Bearer $TOKEN"
+```
+
+`400` means that the status is unknown, or that the cursor is broken or belongs to another status. The
+list follows a change of status with a short delay, usually less than a second.
 
 ### GET /reports/{id}
 
@@ -182,7 +223,8 @@ curl -X POST "$API/reports/$ID/decision" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"decision":"APPROVED","comment":"ok"}'
 ```
 
-For managers, but not for their own reports. `decision` is `APPROVED` or `REJECTED`, and `comment` is optional. `202` means that the decision
+For managers, but not for their own reports. `decision` is `APPROVED` or `REJECTED`, and `comment` is optional, with up to
+1000 characters. `202` means that the decision
 was accepted; the status changes a moment later. `409` means that the report does not wait for a
 decision, for example because another manager was faster. The history shows the username of the token.
 
@@ -191,6 +233,9 @@ decision, for example because another manager was faster. The history shows the 
 Plain TypeScript, HTML and CSS in `src/web/`. `npm run deploy` bundles it with the addresses of
 the API and the sign-in page,
 and uploads it to a private bucket that only CloudFront can read.
+
+"Approvals" shows one page of pending reports, with links to the first and the next page. The browser's
+back button returns to the page before.
 
 The page calls the API directly, so the API and the uploads bucket allow requests from the page's
 address (CORS). This does not protect them: CORS only binds browsers.
@@ -214,17 +259,26 @@ date,category,description,amount
 2026-12-02,hotel,"Lima, 2 nights",474.50
 ```
 
-Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty.
-The file can be up to 100 KB. One invalid line rejects the whole report.
+Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty
+or blank. The file can be up to 100 KB, and its expenses up to 200,000 bytes as JSON. A file with
+many control characters or bytes that are not UTF-8 can reach the second limit first: each
+takes 1 byte in the file, and up to 6 in JSON. One invalid line rejects the whole report.
+
+The second limit exists because Step Functions allows 256 KiB for the state of a workflow. The state
+holds the expenses once: each step replaces the result of the one before it, and saving drops it.
 
 | Status            | Meaning                                                                 |
 |-------------------|-------------------------------------------------------------------------|
 | `AWAITING_UPLOAD` | created, without a CSV                                                  |
-| `UPLOADED`        | the review is running                                                   |
+| `UPLOADED`        | the review is running; it can have a total and expenses already         |
 | `APPROVED`        | up to $500, or a manager agreed; `totalCents` has the total             |
-| `PENDING`         | more than $500, so it waits for a manager; `totalCents` has the total   |
+| `PENDING`         | more than $500, and ready for a manager; `totalCents` has the total     |
 | `REJECTED`        | the CSV is invalid (`errors` lists every problem), or a manager refused |
 | `FAILED`          | a workflow step broke, also after its retries; see [Logs](#logs)        |
+
+A report becomes `PENDING` together with the token that resumes the workflow, so a manager can decide
+as soon as it is in the list. If a step breaks after the outcome was saved, the report keeps that
+outcome, and does not become `FAILED`.
 
 A manager has 7 days to decide. After that, the workflow rejects the report.
 
@@ -241,15 +295,16 @@ One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`
 | Approval | `REPORT#<id>` | `APPROVAL`       |
 | History  | `REPORT#<id>` | `HISTORY#<time>` |
 
-The approval item exists only while the workflow waits for a manager. It holds the token that
-resumes the workflow, so the API never returns it. The history has who decided, when and why.
+The approval item exists only while the workflow waits for a manager; a failed review deletes it too.
+It holds the token that resumes the workflow, so the API never returns it. The history has who
+decided, when and why.
 
 The `by-status` index lists reports by `status`, oldest first.
 
-Expenses are saved for approved and pending reports, with the amount in cents. The line is
-padded to 6 digits, which keeps the order of the file.
+Expenses are saved for reports without errors, before a large one becomes pending, with the amount in
+cents. The line is padded to 6 digits, which keeps the order of the file.
 
-The CSV of a report is stored in the uploads bucket as `<id>.csv`.
+The CSV of a report is stored in the uploads bucket as `<id>.csv`, and is never replaced.
 
 ## Logs
 
