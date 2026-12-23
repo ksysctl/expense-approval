@@ -81,6 +81,8 @@ describe("expenses", () => {
       { change: { date: "" }, error: "date" },
       { change: { category: "" }, error: "category" },
       { change: { description: "" }, error: "description" },
+      { change: { category: "   " }, error: "category" },
+      { change: { description: "   " }, error: "description" },
       { change: { amount: "0" }, error: "amount" },
       { change: { amount: "-5" }, error: "amount" },
       { change: { amount: "1,000" }, error: "amount" },
@@ -90,6 +92,94 @@ describe("expenses", () => {
         kind: "invalid",
         errors: [expect.stringContaining(`line 2: ${error}`)],
       });
+    });
+  });
+
+  describe("size of the workflow's state", () => {
+    const MAX_CSV_BYTES = 100_000;
+    const STATE_LIMIT = 256 * 1024;
+    // The cause of an error has up to 32,768 characters, and a failed step adds it to the state.
+    const ERROR_CAUSE = 32 * 1024;
+
+    /**
+     * Fills a CSV up to the largest file that `parse-report` accepts.
+     *
+     * @param {string} text - What to repeat in the descriptions.
+     * @param {number} count - How many expenses.
+     * @param {string} [amount="25.50"] - The amount of each expense.
+     * @returns {string} The CSV, less than one `text` per expense below the limit.
+     */
+    const fillCsv = (text: string, count: number, amount = "25.50"): string => {
+      const overhead = `\n2026-12-01,taxi,"x",${amount}`.length;
+      const room = Math.floor((MAX_CSV_BYTES - HEADER.length) / count) - overhead;
+      const description = `x${text.repeat(Math.floor(room / Buffer.byteLength(text)))}`;
+
+      return [HEADER, ...Array.from({ length: count }, () => `2026-12-01,taxi,"${description}",${amount}`)].join("\n");
+    };
+
+    /**
+     * Runs the steps as the workflow does.
+     *
+     * @param {string} csv - The content of the file.
+     * @returns {{ readonly kind: string; readonly largest: number }} The outcome, and the bytes of
+     *   the largest state on the way.
+     */
+    const review = (csv: string): { readonly kind: string; readonly largest: number } => {
+      const parsed = parseExpenseCsv(csv);
+      const checks = parsed.kind === "valid" ? parsed.rows.map(checkExpense) : [parsed];
+      const summary = summarizeChecks(checks);
+      const sizes = [parsed, checks, summary].map((result) =>
+        Buffer.byteLength(JSON.stringify({ reportId: crypto.randomUUID(), review: result })),
+      );
+
+      return { kind: summary.kind, largest: Math.max(...sizes) };
+    };
+
+    test.each([
+      { name: "one long description", csv: fillCsv("a", 1), kind: "valid" },
+      { name: "99 expenses", csv: fillCsv("a", 99), kind: "valid" },
+      { name: "99 expenses with accents", csv: fillCsv("é", 99), kind: "valid" },
+      { name: "99 expenses with emoji", csv: fillCsv("🧾", 99), kind: "valid" },
+      { name: "99 expenses with escaped quotes", csv: fillCsv('""', 99), kind: "valid" },
+      { name: "99 expenses with line breaks", csv: fillCsv("a\n", 99), kind: "valid" },
+      { name: "control characters", csv: fillCsv("\u0001", 1), kind: "invalid" },
+      {
+        name: "control characters just below the limit",
+        csv: fillCsv("aaaa\u0001", 1),
+        kind: "valid",
+      },
+      { name: "99 bad amounts", csv: fillCsv("a", 99, "-1"), kind: "invalid" },
+      {
+        name: "99 lines with every problem",
+        csv: [HEADER, ...Array.from({ length: 99 }, () => '" "," "," "," "')].join("\n"),
+        kind: "invalid",
+      },
+      {
+        name: "a parser error that quotes a long field",
+        csv: `${HEADER}\n2026-12-01,taxi,${"\u0001".repeat(90_000)}"x",1`,
+        kind: "invalid",
+      },
+    ])("fits with $name", ({ csv, kind }) => {
+      expect(Buffer.byteLength(csv)).toBeLessThanOrEqual(MAX_CSV_BYTES);
+      const { kind: outcome, largest } = review(csv);
+      expect(outcome).toBe(kind);
+      expect(largest).toBeLessThan(STATE_LIMIT - ERROR_CAUSE);
+    });
+
+    test("says why a file with many control characters is refused", () => {
+      expect(parseExpenseCsv(fillCsv("\u0001", 1))).toEqual({
+        kind: "invalid",
+        errors: [expect.stringContaining("bytes as JSON, and the limit is 200000")],
+      });
+    });
+
+    test("cuts a parser error that quotes a long field", () => {
+      const parsed = parseExpenseCsv(`${HEADER}\n2026-12-01,taxi,${"a".repeat(90_000)}"x",1`);
+      expect(parsed).toEqual({
+        kind: "invalid",
+        errors: [expect.stringContaining("Invalid Opening Quote")],
+      });
+      expect(JSON.stringify(parsed).length).toBeLessThan(1000);
     });
   });
 

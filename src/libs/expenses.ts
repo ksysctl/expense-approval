@@ -11,6 +11,14 @@ import {
 // A result is saved in one DynamoDB transaction, which holds 100 items: the report and these.
 export const MAX_EXPENSES = 99;
 
+// The rows travel through the workflow as JSON, and Step Functions allows 256 KiB for its whole state.
+// This leaves room for what the checks add to each row, and for the 32 KB cause of a failed step.
+// The size of the file says too little: a control character takes 1 byte there, and 6 in JSON.
+const MAX_REVIEW_BYTES = 200_000;
+
+// Some messages of the CSV parser quote a whole field, which can be as long as the file.
+const MAX_CSV_ERROR_LENGTH = 500;
+
 const CENTS_PER_DOLLAR = 100;
 const ISO_DATE_LENGTH = "YYYY-MM-DD".length;
 
@@ -74,10 +82,17 @@ export const parseExpenseCsv = (text: string): ParsedCsv => {
       return invalid(`the file has ${records.length} expenses, and the limit is ${MAX_EXPENSES}`);
     }
 
-    return { kind: "valid", rows: records.map(toRow) };
+    const rows = records.map(toRow);
+    const bytes = Buffer.byteLength(JSON.stringify(rows));
+
+    if (bytes > MAX_REVIEW_BYTES) {
+      return invalid(`the expenses take ${bytes} bytes as JSON, and the limit is ${MAX_REVIEW_BYTES}`);
+    }
+
+    return { kind: "valid", rows };
   } catch (err) {
     // The employee's mistake, not ours: a retry would fail in the same way.
-    if (err instanceof CsvError) return invalid(err.message);
+    if (err instanceof CsvError) return invalid(err.message.slice(0, MAX_CSV_ERROR_LENGTH));
 
     throw err;
   }
@@ -115,8 +130,9 @@ export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
   const amountCents = toCents(amount);
   const rules: ReadonlyArray<readonly [passed: boolean, error: string]> = [
     [isDate(row.date), "date must be a real date like 2026-12-31"],
-    [Boolean(row.category), "category is empty"],
-    [Boolean(row.description), "description is empty"],
+    // The parser keeps the spaces inside quotes, so a blank field can still have some.
+    [Boolean(row.category.trim()), "category is empty"],
+    [Boolean(row.description.trim()), "description is empty"],
     [amountCents > 0, "amount must be more than 0, like 25.50"],
   ];
   const errors = rules.filter(([passed]) => !passed).map(([, error]) => `line ${row.line}: ${error}`);

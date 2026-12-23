@@ -18,17 +18,20 @@ export interface ItemKey {
 
 const LINE_DIGITS = 6;
 
+// Keeps the item far below the 400 KB of DynamoDB, also after the review adds its errors.
+const MAX_TITLE_LENGTH = 200;
+
 /**
  * Validates a new report. The employee comes from the token, never from the body.
  *
  * @param {JsonObject} body - The request body.
  * @param {string} employee - The username from the token.
  * @returns {NewReport} The checked report.
- * @throws {RequestError} A 400 if there is no title.
+ * @throws {RequestError} A 400 if there is no title, or it is too long.
  */
 export const parseNewReport = (body: JsonObject, employee: string): NewReport => ({
   employee,
-  title: requireText(body, "title"),
+  title: requireText(body, "title", MAX_TITLE_LENGTH),
 });
 
 /**

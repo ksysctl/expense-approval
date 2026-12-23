@@ -173,6 +173,20 @@ const reviews = [
     result: { errors: ["the file is larger than 100000 bytes"] },
     expenses: 0,
   },
+  {
+    title: "One very long description",
+    lines: [`2026-12-02,hotel,${"a".repeat(99_000)},501`],
+    status: ReportStatus.Pending,
+    result: { totalCents: 501_00 },
+    expenses: 1,
+  },
+  {
+    title: "99 lines with every problem",
+    lines: Array.from({ length: 99 }, () => '" "," "," "," "'),
+    status: ReportStatus.Rejected,
+    result: {},
+    expenses: 0,
+  },
 ] as const;
 
 /**
@@ -277,6 +291,9 @@ const checkDecision = async (
   const id = await createLargeReport(employee, `A manager decides: ${decision}`);
   assert(await isListedAsPending(manager, id), "the report is not in the list");
 
+  const tooLong = { decision, comment: "a".repeat(1001) };
+  const { status: tooLongStatus } = await post(manager, `/reports/${id}/decision`, tooLong);
+  assert.equal(tooLongStatus, HttpStatus.BadRequest, "a comment that is too long must be refused");
   // No retry: a pending report must be ready for a decision.
   const { status: firstStatus } = await post(manager, `/reports/${id}/decision`, {
     decision,
@@ -398,6 +415,40 @@ const checkSavedOutcome = async (employee: TestUser): Promise<void> => {
 };
 
 /**
+ * Follows a report near the size limits to its final status, with the longest comment.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ * @param {TestUser} manager - Who approves it.
+ */
+const checkLargestReport = async (employee: TestUser, manager: TestUser): Promise<void> => {
+  // The file has 87 KB, and its rows 194 KB as JSON: the limits are 100 and 200.
+  const description = `Lima ${"é\u0001a\n".repeat(170)}`;
+  const comment = "é".repeat(1000);
+  const lines = Array.from({ length: 99 }, () => `2026-12-02,hotel,"${description}",10`);
+  const { id, uploadUrl } = await createReport(employee, "Near the size limits");
+  const uploaded = await uploadCsv(uploadUrl, [HEADER, ...lines].join("\n"));
+  assert(uploaded.ok, `upload failed with ${uploaded.status}`);
+  await waitForStatus(id, ReportStatus.Pending);
+  const { status } = await post(manager, `/reports/${id}/decision`, {
+    decision: ReportStatus.Approved,
+    comment,
+  });
+  assert.equal(status, HttpStatus.Accepted);
+  await waitForStatus(id, ReportStatus.Approved, [ReportStatus.Pending]);
+
+  const { expenses, ...view } = await getJson(employee, `/reports/${id}`);
+  assert.partialDeepStrictEqual(view, {
+    status: ReportStatus.Approved,
+    totalCents: 990_00,
+    history: [{ status: ReportStatus.Approved, by: manager.name, comment }],
+  });
+  assert(Array.isArray(expenses));
+  assert.equal(expenses.length, lines.length);
+  assert(expenses.every((expense) => isRecord(expense) && expense.description === description));
+  console.log("ok: a report near the size limits is approved, with the longest comment");
+};
+
+/**
  * Checks every rule about who may view, list and decide.
  *
  * @param {TestUser} employee - The owner of the report.
@@ -497,6 +548,10 @@ const checkBadRequests = async (employee: TestUser): Promise<void> => {
   const { status: untitledStatus } = await post(employee, "/reports", {});
   assert.equal(untitledStatus, HttpStatus.BadRequest);
   console.log("ok: a report without a title is refused");
+
+  const { status: longTitleStatus } = await post(employee, "/reports", { title: "a".repeat(201) });
+  assert.equal(longTitleStatus, HttpStatus.BadRequest);
+  console.log("ok: a report with a title that is too long is refused");
 };
 
 /**
@@ -565,6 +620,7 @@ await withTestUsers(
       checkAccess(employee, other, manager),
       checkFailedWait(employee, manager),
       checkSavedOutcome(employee),
+      checkLargestReport(employee, manager),
       ...reviews.map((review) => checkReview(employee, review)),
       ...DECISION_STATUSES.map((decision) => checkDecision(employee, manager, decision)),
     ]);

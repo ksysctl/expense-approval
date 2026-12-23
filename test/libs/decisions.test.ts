@@ -15,6 +15,17 @@ describe("parseDecision", () => {
     expect(parseDecision(body, MADE)).toEqual(decision);
   });
 
+  test("accepts the longest comment", () => {
+    const comment = "é".repeat(1000);
+    expect(parseDecision({ decision: "APPROVED", comment }, MADE)).toMatchObject({ comment });
+  });
+
+  test("rejects a comment that is too long", () => {
+    expect(() => parseDecision({ decision: "APPROVED", comment: "a".repeat(1001) }, MADE)).toThrow(
+      '"comment" must have at most 1000 characters',
+    );
+  });
+
   test.each([
     { body: {}, error: '"decision" must be one of: APPROVED, REJECTED' },
     { body: { decision: "PENDING" }, error: '"decision" must be one of: APPROVED, REJECTED' },
