@@ -217,11 +217,15 @@ The file can be up to 100 KB. One invalid line rejects the whole report.
 | Status            | Meaning                                                                 |
 |-------------------|-------------------------------------------------------------------------|
 | `AWAITING_UPLOAD` | created, without a CSV                                                  |
-| `UPLOADED`        | the review is running                                                   |
+| `UPLOADED`        | the review is running; it can have a total and expenses already         |
 | `APPROVED`        | up to $500, or a manager agreed; `totalCents` has the total             |
-| `PENDING`         | more than $500, so it waits for a manager; `totalCents` has the total   |
+| `PENDING`         | more than $500, and ready for a manager; `totalCents` has the total     |
 | `REJECTED`        | the CSV is invalid (`errors` lists every problem), or a manager refused |
 | `FAILED`          | a workflow step broke, also after its retries; see [Logs](#logs)        |
+
+A report becomes `PENDING` together with the token that resumes the workflow, so a manager can decide
+as soon as it is in the list. If a step breaks after the outcome was saved, the report keeps that
+outcome, and does not become `FAILED`.
 
 A manager has 7 days to decide. After that, the workflow rejects the report.
 
@@ -238,13 +242,14 @@ One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`
 | Approval | `REPORT#<id>` | `APPROVAL`       |
 | History  | `REPORT#<id>` | `HISTORY#<time>` |
 
-The approval item exists only while the workflow waits for a manager. It holds the token that
-resumes the workflow, so the API never returns it. The history has who decided, when and why.
+The approval item exists only while the workflow waits for a manager; a failed review deletes it too.
+It holds the token that resumes the workflow, so the API never returns it. The history has who
+decided, when and why.
 
 The `by-status` index lists reports by `status`, oldest first.
 
-Expenses are saved for approved and pending reports, with the amount in cents. The line is
-padded to 6 digits, which keeps the order of the file.
+Expenses are saved for reports without errors, before a large one becomes pending, with the amount in
+cents. The line is padded to 6 digits, which keeps the order of the file.
 
 The CSV of a report is stored in the uploads bucket as `<id>.csv`.
 

@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import { CloudWatchLogsClient, FilterLogEventsCommand } from "@aws-sdk/client-cloudwatch-logs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import {
+  DescribeExecutionCommand,
+  ExecutionStatus,
+  SendTaskFailureCommand,
+  SFNClient,
+  TaskDoesNotExist,
+  TaskTimedOut,
+} from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { reportKey, type JsonObject } from "../src/libs";
+import { reportKey, ReportStore, type JsonObject } from "../src/libs";
 import { StackOutput } from "../src/stack";
 import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus, type Decision } from "../src/types";
 import { apiUrl, readOutput } from "./outputs";
@@ -36,6 +44,8 @@ const post = (user: TestUser, path: string, body: object): Promise<Response> =>
 
 const logs = new CloudWatchLogsClient();
 const table = DynamoDBDocumentClient.from(new DynamoDBClient());
+const reports = new ReportStore(readOutput(StackOutput.TableName));
+const workflows = new SFNClient();
 
 const POLL_ATTEMPTS = 40;
 const POLL_INTERVAL_MS = 500;
@@ -193,26 +203,6 @@ const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean
 };
 
 /**
- * The report is pending a moment before the workflow waits, so an early decision gets a 409.
- *
- * @param {TestUser} manager - Who decides.
- * @param {string} id - The report's id.
- * @param {object} body - The request body with the decision.
- * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to try after a 409.
- * @returns {Promise<void>} Settles when the API accepts the decision, or the check fails.
- */
-const decide = async (manager: TestUser, id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
-  const { status } = await post(manager, `/reports/${id}/decision`, body);
-
-  if (status === HttpStatus.Accepted) return;
-
-  assert(attempts && status === HttpStatus.Conflict, `the decision got ${status}`);
-  await setTimeout(POLL_INTERVAL_MS);
-
-  return decide(manager, id, body, attempts - 1);
-};
-
-/**
  * Creates a report that only a manager can approve, and waits until it needs one.
  *
  * @param {TestUser} user - Who creates it.
@@ -242,7 +232,13 @@ const checkDecision = async (
   const id = await createLargeReport(employee, `A manager decides: ${decision}`);
   assert(await isListedAsPending(manager, id), "the report is not in the list");
 
-  await decide(manager, id, { decision, manager: "somebody-else", comment: "checked" });
+  // No retry: a pending report must be ready for a decision.
+  const { status: firstStatus } = await post(manager, `/reports/${id}/decision`, {
+    decision,
+    manager: "somebody-else",
+    comment: "checked",
+  });
+  assert.equal(firstStatus, HttpStatus.Accepted);
   const { status: secondStatus } = await post(manager, `/reports/${id}/decision`, { decision });
   assert.equal(secondStatus, HttpStatus.Conflict, "a second decision must be refused");
   await waitForStatus(id, decision, [ReportStatus.Pending]);
@@ -257,6 +253,103 @@ const checkDecision = async (
   });
   assert(!JSON.stringify(view).includes("taskToken"), "the task token leaked");
   console.log(`ok: a manager decides -> ${decision}`);
+};
+
+/**
+ * Reads the token that the workflow of a pending report waits for.
+ *
+ * @param {string} id - The report's id.
+ * @returns {Promise<string | undefined>} The token, or `undefined` if there is none.
+ */
+const readTaskToken = async (id: string): Promise<string | undefined> => {
+  const approval = (await readItems(id)).find((item) => "taskToken" in item);
+
+  return typeof approval?.taskToken === "string" ? approval.taskToken : undefined;
+};
+
+/**
+ * Makes the waiting step fail, unless it does not wait at this moment.
+ *
+ * @param {string} taskToken - The token of the attempt that must fail.
+ */
+const failWait = async (taskToken: string): Promise<void> => {
+  try {
+    await workflows.send(new SendTaskFailureCommand({ taskToken, error: "EndToEndCheck" }));
+  } catch (err) {
+    // The attempt failed before, and the next one did not start yet.
+    if (!(err instanceof TaskDoesNotExist || err instanceof TaskTimedOut)) throw err;
+  }
+};
+
+/**
+ * Makes every attempt of the waiting step fail, until the workflow has no retries left and ends.
+ *
+ * @param {string} id - The report's id, which is also the execution's name.
+ * @param {string} taskToken - The token of the last known attempt. AWS makes a new one for each,
+ *   and MiniStack repeats the first.
+ * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to try.
+ * @returns {Promise<ExecutionStatus | undefined>} How the workflow ended.
+ */
+const failUntilEnd = async (
+  id: string,
+  taskToken: string,
+  attempts = POLL_ATTEMPTS,
+): Promise<ExecutionStatus | undefined> => {
+  const { status } = await workflows.send(
+    new DescribeExecutionCommand({
+      executionArn: `${readOutput(StackOutput.Workflow).replace(":stateMachine:", ":execution:")}:${id}`,
+    }),
+  );
+
+  if (status !== ExecutionStatus.RUNNING) return status;
+
+  assert(attempts, "the workflow did not end after its step failed");
+  const current = (await readTaskToken(id)) ?? taskToken;
+  await failWait(current);
+  await setTimeout(POLL_INTERVAL_MS);
+
+  return failUntilEnd(id, current, attempts - 1);
+};
+
+/**
+ * Checks that a failure after the token was saved leaves a failed report that nobody can decide on.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ * @param {TestUser} manager - Who tries to decide on it.
+ */
+const checkFailedWait = async (employee: TestUser, manager: TestUser): Promise<void> => {
+  const id = await createLargeReport(employee, "The wait fails");
+  const taskToken = await readTaskToken(id);
+  assert(taskToken, "a pending report must have a token");
+  assert.equal(await failUntilEnd(id, taskToken), ExecutionStatus.FAILED);
+  const items = await readItems(id);
+  assert.equal(items.find((item) => item.id === id)?.status, ReportStatus.Failed);
+  assert(!items.some((item) => "taskToken" in item), "the failed report still has a token");
+  const { status } = await post(manager, `/reports/${id}/decision`, { decision: ReportStatus.Approved });
+  assert.equal(status, HttpStatus.Conflict, "a failed report must refuse a decision");
+  console.log("ok: a failed wait leaves a failed report without a token");
+};
+
+/**
+ * Checks that a failure keeps an outcome that was saved before it. The outcome is written straight to
+ * the table, like a step whose answer got lost.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ */
+const checkSavedOutcome = async (employee: TestUser): Promise<void> => {
+  const id = await createLargeReport(employee, "The outcome was saved");
+  const taskToken = await readTaskToken(id);
+  assert(taskToken, "a pending report must have a token");
+  await reports.saveDecision(id, {
+    status: ReportStatus.Approved,
+    by: "e2e",
+    at: new Date().toISOString(),
+  });
+  assert.equal(await failUntilEnd(id, taskToken), ExecutionStatus.SUCCEEDED);
+  const items = await readItems(id);
+  assert.equal(items.find((item) => item.id === id)?.status, ReportStatus.Approved);
+  assert(!items.some((item) => "taskToken" in item), "the saved outcome has a token again");
+  console.log("ok: a failure does not overwrite a saved outcome");
 };
 
 /**
@@ -424,6 +517,8 @@ await withTestUsers(
       checkBadRequests(employee),
       checkLogs(employee),
       checkAccess(employee, other, manager),
+      checkFailedWait(employee, manager),
+      checkSavedOutcome(employee),
       ...reviews.map((review) => checkReview(employee, review)),
       ...DECISION_STATUSES.map((decision) => checkDecision(employee, manager, decision)),
     ]);
