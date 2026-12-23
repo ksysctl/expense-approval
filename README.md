@@ -3,11 +3,13 @@
 Expense report approval on AWS: DynamoDB, S3, SQS, Lambda, Step Functions, API Gateway and
 CDK. Runs on local AWS (MiniStack) or on a real account with the same code.
 
-Built so far (step 4 of 5): an employee creates a report and uploads its expenses as a CSV. A
-workflow checks every expense, approves reports up to $500, and makes larger ones wait for a
-manager. The web page is still missing.
+An employee creates a report and uploads its expenses as a CSV. A workflow checks every expense,
+approves reports up to $500, and makes larger ones wait for a manager. Both use a small web page,
+served by CloudFront.
 
 ```
+Page: CloudFront -> S3
+
 Employee -> API Gateway -> Lambda (create-report) -> DynamoDB
    \- uploads CSV -> S3 -> SQS (+ DLQ) -> Lambda (start-review) -> Step Functions
                                                                     |- parse the CSV
@@ -24,11 +26,14 @@ Needs Node 24 or later and [aws-local](https://github.com/ksysctl/aws-local) on 
 
 ```bash
 npm install
-npm run deploy    # bootstrap CDK, build, create or update the stack, print the API URL
+npm run deploy    # bootstrap CDK, create or update the stack, publish the page, print the URLs
 npm run e2e       # check the deployed stack
 npm run redrive   # retry the uploads in the dead-letter queue
 npm run destroy   # remove the stack and all its data
 ```
+
+Then open the page that `deploy` printed, in the `dev` stage
+http://ea-dev-expenses-web.localhost:4566. "New report" has an example CSV to download.
 
 `deploy` starts `aws-local` if MiniStack is down. If Lambdas fail with
 `No such file or directory: 'node'`, run `aws-local stop` and `aws-local start` from a shell
@@ -66,27 +71,30 @@ For Lambdas, the type says what starts them:
 
 For everything else, the type is the kind of resource. In the `dev` stage:
 
-| Resource             | Name                                                   |
-|----------------------|--------------------------------------------------------|
-| CloudFormation stack | `ea-dev-expense-approval-stack`                        |
-| DynamoDB table       | `ea-dev-reports-table`                                 |
-| Lambda               | `ea-dev-create-report-post`                            |
-| Lambda               | `ea-dev-list-reports-get`                              |
-| Lambda               | `ea-dev-view-report-get`                               |
-| Lambda               | `ea-dev-decide-report-post`                            |
-| Lambda               | `ea-dev-start-review-queue`                            |
-| Lambda               | `ea-dev-parse-report-step`                             |
-| Lambda               | `ea-dev-check-expense-step`                            |
-| Lambda               | `ea-dev-summarize-report-step`                         |
-| Lambda               | `ea-dev-save-result-step`                              |
-| Lambda               | `ea-dev-request-approval-step`                         |
-| Lambda               | `ea-dev-save-decision-step`                            |
-| Workflow             | `ea-dev-review-report-workflow`                        |
-| IAM role             | `ea-dev-<name>-role`, one for each Lambda and workflow |
-| HTTP API             | `ea-dev-reports-api`                                   |
-| S3 bucket            | `ea-dev-uploads-<account>-bucket`                      |
-| SQS queue            | `ea-dev-uploads-queue`                                 |
-| Dead-letter queue    | `ea-dev-uploads-dlq`                                   |
+| Resource              | Name                                                   |
+|-----------------------|--------------------------------------------------------|
+| CloudFormation stack  | `ea-dev-expense-approval-stack`                        |
+| DynamoDB table        | `ea-dev-reports-table`                                 |
+| Lambda                | `ea-dev-create-report-post`                            |
+| Lambda                | `ea-dev-list-reports-get`                              |
+| Lambda                | `ea-dev-view-report-get`                               |
+| Lambda                | `ea-dev-decide-report-post`                            |
+| Lambda                | `ea-dev-start-review-queue`                            |
+| Lambda                | `ea-dev-parse-report-step`                             |
+| Lambda                | `ea-dev-check-expense-step`                            |
+| Lambda                | `ea-dev-summarize-report-step`                         |
+| Lambda                | `ea-dev-save-result-step`                              |
+| Lambda                | `ea-dev-request-approval-step`                         |
+| Lambda                | `ea-dev-save-decision-step`                            |
+| Workflow              | `ea-dev-review-report-workflow`                        |
+| IAM role              | `ea-dev-<name>-role`, one for each Lambda and workflow |
+| HTTP API              | `ea-dev-reports-api`                                   |
+| CloudFront            | `ea-dev-expenses-web`, as the distribution's comment   |
+| Origin access control | `ea-dev-web-oac`                                       |
+| S3 bucket             | `ea-dev-web-<account>-bucket`                          |
+| S3 bucket             | `ea-dev-uploads-<account>-bucket`                      |
+| SQS queue             | `ea-dev-uploads-queue`                                 |
+| Dead-letter queue     | `ea-dev-uploads-dlq`                                   |
 
 Bucket names are shared by all AWS accounts, so the bucket's name includes the account ID.
 Helpers that CDK adds, such as the one that sets up S3 notifications, keep generated names.
@@ -147,6 +155,17 @@ curl -X POST "$API/reports/$ID/decision" -H 'content-type: application/json' \
 was accepted; the status changes a moment later. `409` means that the report does not wait for a
 decision, for example because another manager was faster. The manager's name is not verified: the
 API has no login yet.
+
+## Web page
+
+Plain TypeScript, HTML and CSS in `src/web/`. `npm run deploy` bundles it with the API's address
+and uploads it to a private bucket that only CloudFront can read.
+
+The page calls the API directly, so the API and the uploads bucket allow requests from the page's
+address (CORS). This does not protect them: CORS only binds browsers.
+
+On MiniStack the page has a `.localhost` address and no HTTPS. A browser opens it on this
+computer only.
 
 ## Review
 
@@ -212,9 +231,10 @@ npm run typecheck
 | `backend/triggers/`       | Lambdas run by an event or a schedule |
 | `backend/step-functions/` | Lambdas that are workflow steps       |
 | `libs/`                   | code shared by the Lambdas            |
+| `web/`                    | the web page                          |
 | `types/`                  | shared types and their constants      |
 
 Also:
 
-- `scripts/`: deploy, destroy and end-to-end check
+- `scripts/`: deploy, publish the page, destroy, retry failed uploads, and end-to-end check
 - `AGENTS.md`: conventions for this repo; `CLAUDE.md` loads it into Claude Code

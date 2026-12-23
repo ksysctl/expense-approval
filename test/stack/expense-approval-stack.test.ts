@@ -166,6 +166,42 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  describe("web page", () => {
+    test("is served over HTTPS, from a bucket that only its distribution can read", () => {
+      template.hasResourceProperties("AWS::CloudFront::Distribution", {
+        DistributionConfig: {
+          Comment: "ea-test-expenses-web",
+          Aliases: Match.absent(),
+          DefaultCacheBehavior: { ViewerProtocolPolicy: "redirect-to-https" },
+          Origins: [Match.objectLike({ OriginAccessControlId: Match.anyValue() })],
+        },
+      });
+      template.hasResourceProperties("AWS::S3::BucketPolicy", {
+        Bucket: { Ref: Match.stringLikeRegexp("WebBucket") },
+        PolicyDocument: {
+          Statement: [
+            Match.objectLike({ Effect: "Deny", Condition: { Bool: { "aws:SecureTransport": "false" } } }),
+            Match.objectLike({
+              Effect: "Allow",
+              Action: "s3:GetObject",
+              Principal: { Service: "cloudfront.amazonaws.com" },
+            }),
+          ],
+        },
+      });
+    });
+
+    test("gets a .localhost address on MiniStack", () => {
+      const local = Template.fromStack(
+        new ExpenseApprovalStack(new App(), "Local", { stage: "test", localEndpoint: "http://127.0.0.1:4566" }),
+      );
+      local.hasResourceProperties("AWS::CloudFront::Distribution", {
+        DistributionConfig: { Aliases: ["ea-test-expenses-web.localhost"] },
+      });
+      local.hasOutput("PageUrl", { Value: "http://ea-test-expenses-web.localhost:4566" });
+    });
+  });
+
   describe("review workflow", () => {
     const steps = Object.entries(states).filter(
       ([name, state]) => name !== "MarkFailed" && isRecord(state) && ["Task", "Map"].includes(String(state.Type)),

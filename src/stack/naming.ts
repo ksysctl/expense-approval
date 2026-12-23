@@ -4,10 +4,12 @@ export type ResourceType =
   | "api"
   | "bucket"
   | "dlq"
+  | "oac"
   | "queue"
   | "role"
   | "stack"
   | "table"
+  | "web"
   | "workflow";
 
 /**

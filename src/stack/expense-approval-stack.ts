@@ -10,15 +10,20 @@ import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 import { createReportsApi } from "./reports-api";
 import { createReviewWorkflow } from "./review-workflow";
+import { createWebPage } from "./web-page";
 
 export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
+  /** Where MiniStack serves the page, such as "http://localhost:4566". Not set on AWS. */
+  readonly localEndpoint?: string;
 }
 
 export const StackOutput = {
   TableName: "TableName",
   UploadsBucket: "UploadsBucketName",
   UploadsDlq: "UploadsDlqArn",
+  WebBucket: "WebBucketName",
+  PageUrl: "PageUrl",
   ApiId: "ApiId",
   ApiUrl: "ApiUrl",
 } as const;
@@ -34,7 +39,9 @@ const DLQ_RETENTION = Duration.days(14);
 export class ExpenseApprovalStack extends Stack {
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
     super(scope, id, props);
-    const { stage } = props;
+    const { stage, localEndpoint } = props;
+
+    const page = createWebPage(this, { stage, localEndpoint });
 
     const table = new Table(this, "ReportsTable", {
       tableName: resourceName({ stage, name: "reports", type: "table" }),
@@ -94,6 +101,8 @@ export class ExpenseApprovalStack extends Stack {
     new CfnOutput(this, StackOutput.TableName, { value: table.tableName });
     new CfnOutput(this, StackOutput.UploadsBucket, { value: uploads.bucketName });
     new CfnOutput(this, StackOutput.UploadsDlq, { value: uploadsDlq.queueArn });
+    new CfnOutput(this, StackOutput.WebBucket, { value: page.bucket.bucketName });
+    new CfnOutput(this, StackOutput.PageUrl, { value: page.origin });
     new CfnOutput(this, StackOutput.ApiId, { value: api.apiId });
     new CfnOutput(this, StackOutput.ApiUrl, { value: api.apiEndpoint });
   }
