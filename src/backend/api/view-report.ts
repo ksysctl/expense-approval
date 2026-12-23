@@ -1,23 +1,18 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import {
   ApiHandler,
   canView,
   readUser,
-  reportKey,
+  ReportStore,
   RequestError,
   requireEnv,
-  toReportView,
   type ApiResult,
   type SignedInEvent,
 } from "../../libs";
 import { HttpStatus } from "../../types";
 
 // Read at startup, so a badly configured function fails before it accepts a request.
-const TABLE_NAME = requireEnv("TABLE_NAME");
-
-const client = DynamoDBDocumentClient.from(new DynamoDBClient());
+const reports = new ReportStore(requireEnv("TABLE_NAME"));
 
 type ViewReportEvent = Pick<APIGatewayProxyEventV2, "pathParameters"> & SignedInEvent;
 
@@ -32,16 +27,7 @@ class ViewReport extends ApiHandler<ViewReportEvent> {
    */
   protected async answer({ pathParameters, ...event }: ViewReportEvent): Promise<ApiResult> {
     const user = readUser(event);
-    // One page is enough: a report has at most 99 expenses, far below DynamoDB's 1 MB per page.
-    const { Items = [] } = await client.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: "pk = :pk",
-        ExpressionAttributeValues: { ":pk": reportKey(pathParameters?.id ?? "").pk },
-        ConsistentRead: true,
-      }),
-    );
-    const report = toReportView(Items);
+    const report = await reports.findWithDetails(pathParameters?.id ?? "");
 
     // The same answer for another person's report, so nobody can find out which ones exist.
     if (!report || !canView(user, report)) throw new RequestError(HttpStatus.NotFound, "there is no such report");

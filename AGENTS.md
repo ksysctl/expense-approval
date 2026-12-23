@@ -128,6 +128,8 @@ and scripts. Files in `backend/` are Lambda entry points, so they have no `index
   `reportId` as fields, not inside the message.
 - Create SDK clients outside the handler, so warm starts reuse them.
 - Create S3 clients with `createS3Client` in `src/libs/`. MiniStack needs its settings.
+- Handlers read and save reports through `ReportStore` in `src/libs/`. Keys and expressions stay in
+  it, and it uses `Table`, the only place with a DynamoDB client.
 - Bad input returns a 400 with a clear message. Rethrow anything unexpected, so it is logged
   and retried or returned as a 500.
 - Bundle with esbuild, including the AWS SDK: MiniStack does not provide it. No Docker.

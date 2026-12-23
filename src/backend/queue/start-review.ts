@@ -1,55 +1,20 @@
-import { ConditionalCheckFailedException, DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { ExecutionAlreadyExists, SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
-import { DynamoDBDocumentClient, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { SQSBatchItemFailure, SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
 import {
   LocalHandler,
   parseUploadedKeys,
   reportIdFromKey,
-  reportKey,
+  ReportStore,
   requireEnv,
   type LogFields,
   type Logger,
 } from "../../libs";
-import { ReportStatus } from "../../types";
 
 // Read at startup, so a badly configured function fails before it takes a message.
-const TABLE_NAME = requireEnv("TABLE_NAME");
+const reports = new ReportStore(requireEnv("TABLE_NAME"));
 const WORKFLOW_ARN = requireEnv("WORKFLOW_ARN");
 
-const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const workflows = new SFNClient();
-
-/**
- * Moves the report to `UPLOADED`. Safe to repeat, because SQS can deliver a message twice.
- *
- * @param {string} reportId - The report's id.
- * @throws {Error} If the report does not exist, or DynamoDB fails.
- */
-const markUploaded = async (reportId: string): Promise<void> => {
-  try {
-    await client.send(
-      new UpdateCommand({
-        TableName: TABLE_NAME,
-        Key: reportKey(reportId),
-        UpdateExpression: "SET #status = :uploaded",
-        ConditionExpression: "#status = :awaitingUpload",
-        ExpressionAttributeNames: { "#status": "status" },
-        ExpressionAttributeValues: {
-          ":uploaded": ReportStatus.Uploaded,
-          ":awaitingUpload": ReportStatus.AwaitingUpload,
-        },
-        ReturnValuesOnConditionCheckFailure: "ALL_OLD",
-      }),
-    );
-  } catch (err) {
-    // The report exists but moved on: a repeated message, which must not set it back. The review
-    // may still have to start, if an earlier attempt failed right after this update.
-    if (err instanceof ConditionalCheckFailedException && err.Item) return;
-
-    throw err;
-  }
-};
 
 /**
  * Starts the review of a report, at most once.
@@ -59,7 +24,9 @@ const markUploaded = async (reportId: string): Promise<void> => {
  * @throws {Error} If the report does not exist, or an AWS call fails.
  */
 const startReview = async (reportId: string, logger: Logger): Promise<void> => {
-  await markUploaded(reportId);
+  // Does not fail for a repeated message: the review may still have to start, if an earlier attempt
+  // failed right after this.
+  await reports.markUploaded(reportId);
 
   try {
     await workflows.send(

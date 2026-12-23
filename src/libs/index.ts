@@ -5,6 +5,7 @@ export { checkExpense, MAX_EXPENSES, parseExpenseCsv, summarizeChecks } from "./
 export { readJsonBody, RequestError, requireText, type JsonObject } from "./http";
 export { LocalHandler, readStepIds, type InvocationContext } from "./local-handler";
 export { Logger, type LogFields } from "./logger";
+export { ReportStore } from "./report-store";
 export {
   approvalKey,
   expenseKey,
@@ -17,5 +18,6 @@ export {
   type ItemKey,
 } from "./reports";
 export { createS3Client } from "./s3";
+export { Table } from "./table";
 export { parseUploadedKeys, reportIdFromKey, uploadKey } from "./uploads";
 export { canView, readUser, requireManager, type SignedInEvent } from "./users";

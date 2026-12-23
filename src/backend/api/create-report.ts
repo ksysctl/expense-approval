@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import {
@@ -10,8 +8,8 @@ import {
   parseNewReport,
   readJsonBody,
   readUser,
+  ReportStore,
   requireEnv,
-  toReportItem,
   uploadKey,
   type ApiResult,
   type Logger,
@@ -20,12 +18,11 @@ import {
 import { HttpStatus, ReportStatus, type Report } from "../../types";
 
 // Read at startup, so a badly configured function fails before it accepts a request.
-const TABLE_NAME = requireEnv("TABLE_NAME");
+const reports = new ReportStore(requireEnv("TABLE_NAME"));
 const UPLOADS_BUCKET = requireEnv("UPLOADS_BUCKET");
 
 const UPLOAD_URL_SECONDS = 15 * 60;
 
-const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const s3 = createS3Client();
 
 /**
@@ -60,7 +57,7 @@ class CreateReport extends ApiHandler<CreateReportEvent> {
     };
     // Signed first: if signing fails, no report is left without a way to upload its CSV.
     const uploadUrl = await signUploadUrl(report.id);
-    await client.send(new PutCommand({ TableName: TABLE_NAME, Item: toReportItem(report) }));
+    await reports.create(report);
     logger.info("report created", { reportId: report.id });
 
     return { status: HttpStatus.Created, body: { ...report, uploadUrl } };

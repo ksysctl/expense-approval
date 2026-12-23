@@ -1,6 +1,4 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { approvalKey, LocalHandler, readStepIds, requireEnv, type Logger } from "../../libs";
+import { LocalHandler, readStepIds, ReportStore, requireEnv, type Logger } from "../../libs";
 
 /** What the workflow sends when it starts to wait for a manager. */
 export interface RequestApprovalInput {
@@ -9,9 +7,7 @@ export interface RequestApprovalInput {
 }
 
 // Read at startup, so a badly configured function fails before it takes a report.
-const TABLE_NAME = requireEnv("TABLE_NAME");
-
-const client = DynamoDBDocumentClient.from(new DynamoDBClient());
+const reports = new ReportStore(requireEnv("TABLE_NAME"));
 
 /** The workflow waits until somebody sends this token back with a decision. */
 class RequestApproval extends LocalHandler<RequestApprovalInput, void> {
@@ -24,10 +20,7 @@ class RequestApproval extends LocalHandler<RequestApprovalInput, void> {
    * @param {Logger} logger - The logger of this invocation.
    */
   protected async run({ reportId, taskToken }: RequestApprovalInput, logger: Logger): Promise<void> {
-    await client.send(new PutCommand({
-      TableName: TABLE_NAME,
-      Item: { ...approvalKey(reportId), taskToken },
-    }));
+    await reports.saveTaskToken(reportId, taskToken);
     logger.info("waiting for a manager");
   }
 }
