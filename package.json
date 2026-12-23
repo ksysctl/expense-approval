@@ -7,6 +7,7 @@
   "scripts": {
     "deploy": "scripts/deploy.sh",
     "destroy": "scripts/destroy.sh",
+    "e2e": "scripts/with-target.sh tsx scripts/e2e.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "synth": "cdk synth --quiet"

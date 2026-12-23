@@ -1,4 +1,6 @@
 import { CfnOutput, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
 import { Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -28,6 +30,15 @@ export class ExpenseApprovalStack extends Stack {
     });
     table.grant(createReport, "dynamodb:PutItem");
 
+    const api = new HttpApi(this, "ReportsApi");
+    api.addRoutes({
+      path: "/reports",
+      methods: [HttpMethod.POST],
+      integration: new HttpLambdaIntegration("CreateReportIntegration", createReport),
+    });
+
     new CfnOutput(this, "TableName", { value: table.tableName });
+    new CfnOutput(this, "ApiId", { value: api.apiId });
+    new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
   }
 }

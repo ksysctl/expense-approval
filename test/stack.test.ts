@@ -1,6 +1,6 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { test } from "vitest";
+import { expect, test } from "vitest";
 import { ExpenseApprovalStack } from "../lib/expense-approval-stack";
 
 const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test"));
@@ -26,4 +26,9 @@ test("the create function may only write items to the table", () => {
   template.hasResourceProperties("AWS::IAM::Policy", {
     PolicyDocument: { Statement: [Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" })] },
   });
+});
+
+test("the API has exactly the expected routes", () => {
+  const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route"));
+  expect(routes.map((route) => route.Properties.RouteKey)).toEqual(["POST /reports"]);
 });
