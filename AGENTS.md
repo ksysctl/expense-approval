@@ -131,4 +131,6 @@ Create a folder when its first file needs it.
 - Derive types from one source instead of repeating values. Use lookup tables, not `switch`.
 - Every regex has a comment with a match, a non-match and a tester link.
 - Comments give the reason, not what the code already says.
+- Group tests with `describe` only when a file covers several functions or resources and one of
+  them has two or more tests. Name the group after it. Otherwise keep tests flat.
 - Use `test.each` for cases that differ only in their data.

@@ -1,6 +1,6 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { ExpenseApprovalStack } from "../../src/stack/expense-approval-stack";
 
 const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test", { stage: "test" }));
@@ -19,23 +19,25 @@ test("the table is keyed by pk and sk, and is deleted with the stack", () => {
   });
 });
 
-test("the create function may only write items to the table", () => {
-  template.hasResourceProperties("AWS::Lambda::Function", {
-    FunctionName: "ea-test-create-report-post",
-    Runtime: "nodejs24.x",
-    Environment: { Variables: { TABLE_NAME: Match.anyValue() } },
+describe("create-report Lambda", () => {
+  test("may only write items to the table", () => {
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "ea-test-create-report-post",
+      Runtime: "nodejs24.x",
+      Environment: { Variables: { TABLE_NAME: Match.anyValue() } },
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: { Statement: [Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" })] },
+    });
   });
-  template.hasResourceProperties("AWS::IAM::Policy", {
-    PolicyDocument: { Statement: [Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" })] },
-  });
-});
 
-test("the create function's role is named, and may write logs", () => {
-  template.hasResourceProperties("AWS::IAM::Role", {
-    RoleName: "ea-test-create-report-role",
-    ManagedPolicyArns: [
-      { "Fn::Join": ["", Match.arrayWith([Match.stringLikeRegexp("AWSLambdaBasicExecutionRole")])] },
-    ],
+  test("has a named role that may write logs", () => {
+    template.hasResourceProperties("AWS::IAM::Role", {
+      RoleName: "ea-test-create-report-role",
+      ManagedPolicyArns: [
+        { "Fn::Join": ["", Match.arrayWith([Match.stringLikeRegexp("AWSLambdaBasicExecutionRole")])] },
+      ],
+    });
   });
 });
 
