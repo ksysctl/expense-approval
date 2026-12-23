@@ -7,7 +7,6 @@ import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { ILogGroup } from "aws-cdk-lib/aws-logs";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
-import type { StateMachine } from "aws-cdk-lib/aws-stepfunctions";
 import type { Construct } from "constructs";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
@@ -18,7 +17,6 @@ export interface ReportsApiProps {
   readonly stage: string;
   readonly table: ITable;
   readonly uploads: IBucket;
-  readonly workflow: StateMachine;
   readonly logGroup: ILogGroup;
   readonly pageOrigin: string;
   readonly signIn: Pick<SignIn, "pool" | "client">;
@@ -48,7 +46,7 @@ interface Endpoint {
  * @returns {HttpApi} The API, with all its routes.
  */
 export const createReportsApi = (scope: Construct, props: ReportsApiProps): HttpApi => {
-  const { stage, table, uploads, workflow, logGroup, pageOrigin, signIn } = props;
+  const { stage, table, uploads, logGroup, pageOrigin, signIn } = props;
   const api = new HttpApi(scope, "ReportsApi", {
     apiName: resourceName({ stage, name: "reports", type: "api" }),
     corsPreflight: {
@@ -123,7 +121,12 @@ export const createReportsApi = (scope: Construct, props: ReportsApiProps): Http
     path: "/reports/{id}/decision",
   });
   table.grant(decideReport, "dynamodb:GetItem");
-  workflow.grant(decideReport, "states:SendTaskSuccess");
+  // AWS has no resource type for this action, so a grant on the workflow's ARN allows nothing. The
+  // task token says which execution resumes, and the handler checks the role and the owner first.
+  // https://docs.aws.amazon.com/service-authorization/latest/reference/list_stepfunctions.html
+  decideReport.addToRolePolicy(
+    new PolicyStatement({ actions: ["states:SendTaskSuccess"], resources: ["*"] }),
+  );
 
   return api;
 };

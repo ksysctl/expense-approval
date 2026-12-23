@@ -2,6 +2,7 @@ import { SFNClient, TaskTimedOut } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/decide-report";
+import { DECISION_STATUSES } from "../../../src/types";
 import { CONTEXT, readLogs } from "../logs";
 import { signedInAs } from "./signed-in-as";
 
@@ -48,14 +49,14 @@ describe("decide-report handler", () => {
     resume.mockReset();
   });
 
-  test("resumes the workflow with the decision, and does not return the token", async () => {
-    const result = await handler(EVENT, CONTEXT);
+  test.each(DECISION_STATUSES)("resumes the workflow with %s, and does not return the token", async (decision) => {
+    const result = await handler({ ...EVENT, body: JSON.stringify({ decision }) }, CONTEXT);
 
     expect(result.statusCode).toBe(202);
     expect(result.body).not.toContain("token");
     expect(resume.mock.calls[0]?.[0].input).toEqual({
       taskToken: "token",
-      output: expect.stringContaining('"status":"APPROVED","by":"luis"'),
+      output: expect.stringContaining(`"status":"${decision}","by":"luis"`),
     });
   });
 

@@ -92,7 +92,7 @@ export class ExpenseApprovalStack extends Stack {
       cors: [{
         allowedOrigins: [page.origin],
         allowedMethods: [HttpMethods.PUT],
-        allowedHeaders: ["content-type"],
+        allowedHeaders: ["content-type", "if-none-match"],
       }],
       // Practice data only, like the table. `npm run destroy` empties the bucket first.
       removalPolicy: RemovalPolicy.DESTROY,
@@ -130,7 +130,6 @@ export class ExpenseApprovalStack extends Stack {
       stage,
       table,
       uploads,
-      workflow,
       logGroup,
       pageOrigin: page.origin,
       signIn,

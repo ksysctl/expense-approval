@@ -111,6 +111,8 @@ and scripts. Files in `backend/` are Lambda entry points, so they have no `index
 **Security**
 - Grant each Lambda its own role and only the actions it uses: `table.grant(fn,
   "dynamodb:PutItem")`, not `grantReadWriteData`. Avoid `*` in actions and resources.
+  The exception is `states:SendTaskSuccess`: AWS supports no resource for it, so `decide-report` has
+  it on `*`, and no other Lambda has it.
 - MiniStack may not show IAM mistakes. Assert permissions in `test/stack/`.
 - Never commit secrets, and never log them, tokens or presigned URLs.
 - Buckets block public access. Clients upload through short-lived presigned URLs.

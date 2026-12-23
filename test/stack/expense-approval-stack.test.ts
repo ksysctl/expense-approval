@@ -171,10 +171,21 @@ describe("ExpenseApprovalStack", () => {
       PolicyDocument: {
         Statement: [
           Match.objectLike({ Action: "dynamodb:GetItem", Effect: "Allow" }),
-          Match.objectLike({ Action: "states:SendTaskSuccess", Effect: "Allow" }),
+          // Not the workflow's ARN: AWS ignores a grant of this action on any resource but "*".
+          { Action: "states:SendTaskSuccess", Effect: "Allow", Resource: "*" },
         ],
       },
     });
+  });
+
+  test("no other role may resume the workflow", () => {
+    const policies = Object.values(template.findResources("AWS::IAM::Policy"));
+    const allowed = policies.filter(({ Properties }) =>
+      JSON.stringify(Properties.PolicyDocument).includes("states:SendTask"),
+    );
+    expect(allowed.map(({ Properties }) => Properties.Roles)).toEqual([
+      [{ Ref: expect.stringContaining("DecideReportRole") }],
+    ]);
   });
 
   describe("logs", () => {
@@ -252,7 +263,13 @@ describe("ExpenseApprovalStack", () => {
     test("is the only site that may upload CSVs", () => {
       template.hasResourceProperties("AWS::S3::Bucket", {
         CorsConfiguration: {
-          CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })],
+          CorsRules: [
+            {
+              AllowedHeaders: ["content-type", "if-none-match"],
+              AllowedMethods: ["PUT"],
+              AllowedOrigins: [PAGE_ORIGIN],
+            },
+          ],
         },
       });
     });

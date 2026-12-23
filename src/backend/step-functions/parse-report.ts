@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import {
   createS3Client,
@@ -42,6 +43,10 @@ class ParseReport extends LocalHandler<ParseReportInput, ParsedCsv> {
 
     if (ContentLength > MAX_CSV_BYTES) {
       logger.warn("csv too large", { bytes: ContentLength });
+
+      // An unread body keeps its connection open, and a warm Lambda would run out of them. Reading
+      // it to the end would free it too, but only after downloading the huge file.
+      if (Body instanceof Readable) Body.destroy();
 
       return { kind: "invalid", errors: [`the file is larger than ${MAX_CSV_BYTES} bytes`] };
     }
