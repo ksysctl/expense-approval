@@ -59,6 +59,8 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 |----------------------|---------------------------------|
 | CloudFormation stack | `ea-dev-expense-approval-stack` |
 | DynamoDB table       | `ea-dev-reports-table`          |
+| Lambda               | `ea-dev-create-report-post`     |
+| IAM role             | `ea-dev-create-report-role`     |
 
 Fixed names have two limits:
 

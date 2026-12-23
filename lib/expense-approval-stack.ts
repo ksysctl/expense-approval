@@ -2,6 +2,7 @@ import { CfnOutput, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
+import { ManagedPolicy, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { Construct } from "constructs";
@@ -10,9 +11,6 @@ import { resourceName } from "./naming";
 export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
 }
-
-/** Fixed names are easy to find, but allow only one copy of the stack per account and region. */
-const NAME_PREFIX = "expense-approval";
 
 export class ExpenseApprovalStack extends Stack {
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
@@ -28,7 +26,12 @@ export class ExpenseApprovalStack extends Stack {
     });
 
     const createReport = new NodejsFunction(this, "CreateReport", {
-      functionName: `${NAME_PREFIX}-create-report`,
+      functionName: resourceName({ stage: props.stage, name: "create-report", type: "post" }),
+      role: new Role(this, "CreateReportRole", {
+        roleName: resourceName({ stage: props.stage, name: "create-report", type: "role" }),
+        assumedBy: new ServicePrincipal("lambda.amazonaws.com"),
+        managedPolicies: [ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaBasicExecutionRole")],
+      }),
       entry: "src/handlers/create-report.ts",
       runtime: Runtime.NODEJS_24_X,
       environment: { TABLE_NAME: table.tableName },

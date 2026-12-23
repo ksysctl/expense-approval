@@ -21,12 +21,21 @@ test("the table is keyed by pk and sk, and is deleted with the stack", () => {
 
 test("the create function may only write items to the table", () => {
   template.hasResourceProperties("AWS::Lambda::Function", {
-    FunctionName: "expense-approval-create-report",
+    FunctionName: "ea-test-create-report-post",
     Runtime: "nodejs24.x",
     Environment: { Variables: { TABLE_NAME: Match.anyValue() } },
   });
   template.hasResourceProperties("AWS::IAM::Policy", {
     PolicyDocument: { Statement: [Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" })] },
+  });
+});
+
+test("the create function's role is named, and may write logs", () => {
+  template.hasResourceProperties("AWS::IAM::Role", {
+    RoleName: "ea-test-create-report-role",
+    ManagedPolicyArns: [
+      { "Fn::Join": ["", Match.arrayWith([Match.stringLikeRegexp("AWSLambdaBasicExecutionRole")])] },
+    ],
   });
 });
 
