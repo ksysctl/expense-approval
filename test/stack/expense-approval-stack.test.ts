@@ -62,14 +62,19 @@ describe("ExpenseApprovalStack", () => {
   });
 
   describe("create-report Lambda", () => {
-    test("may only write items to the table", () => {
+    test("may only add items to the table and objects to the bucket", () => {
       template.hasResourceProperties("AWS::Lambda::Function", {
         FunctionName: "ea-test-create-report-post",
         Runtime: "nodejs24.x",
-        Environment: { Variables: { TABLE_NAME: Match.anyValue() } },
+        Environment: { Variables: { TABLE_NAME: Match.anyValue(), UPLOADS_BUCKET: Match.anyValue() } },
       });
       template.hasResourceProperties("AWS::IAM::Policy", {
-        PolicyDocument: { Statement: [Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" })] },
+        PolicyDocument: {
+          Statement: [
+            Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" }),
+            Match.objectLike({ Action: "s3:PutObject", Effect: "Allow" }),
+          ],
+        },
       });
     });
 
@@ -79,6 +84,43 @@ describe("ExpenseApprovalStack", () => {
         ManagedPolicyArns: [
           { "Fn::Join": ["", Match.arrayWith([Match.stringLikeRegexp("AWSLambdaBasicExecutionRole")])] },
         ],
+      });
+    });
+  });
+
+  describe("mark-uploaded Lambda", () => {
+    test("may only update items and read the queue", () => {
+      template.hasResourceProperties("AWS::IAM::Policy", {
+        Roles: [{ Ref: Match.stringLikeRegexp("MarkUploadedRole") }],
+        PolicyDocument: {
+          Statement: [
+            Match.objectLike({ Action: "dynamodb:UpdateItem", Effect: "Allow" }),
+            Match.objectLike({
+              Action: [
+                "sqs:ReceiveMessage",
+                "sqs:ChangeMessageVisibility",
+                "sqs:GetQueueUrl",
+                "sqs:DeleteMessage",
+                "sqs:GetQueueAttributes",
+              ],
+              Effect: "Allow",
+            }),
+          ],
+        },
+      });
+    });
+
+    test("has a sixth of the queue's visibility timeout, and reports failed messages", () => {
+      template.hasResourceProperties("AWS::Lambda::Function", {
+        FunctionName: "ea-test-mark-uploaded-queue",
+        Timeout: 10,
+      });
+      template.hasResourceProperties("AWS::SQS::Queue", {
+        QueueName: "ea-test-uploads-queue",
+        VisibilityTimeout: 60,
+      });
+      template.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+        FunctionResponseTypes: ["ReportBatchItemFailures"],
       });
     });
   });

@@ -2,14 +2,14 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-
 import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
-import { ManagedPolicy, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
-import { Runtime } from "aws-cdk-lib/aws-lambda";
-import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
+import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { BlockPublicAccess, Bucket, BucketEncryption, EventType } from "aws-cdk-lib/aws-s3";
 import { SqsDestination } from "aws-cdk-lib/aws-s3-notifications";
 import { Queue } from "aws-cdk-lib/aws-sqs";
 import type { Construct } from "constructs";
 import { resourceName } from "./naming";
+import { createNodeLambda } from "./node-lambda";
 
 export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
@@ -36,7 +36,7 @@ export class ExpenseApprovalStack extends Stack {
     const { stage } = props;
 
     const table = new Table(this, "ReportsTable", {
-      tableName: resourceName({ stage: props.stage, name: "reports", type: "table" }),
+      tableName: resourceName({ stage, name: "reports", type: "table" }),
       partitionKey: { name: "pk", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
@@ -69,24 +69,32 @@ export class ExpenseApprovalStack extends Stack {
     });
     uploads.addEventNotification(EventType.OBJECT_CREATED, new SqsDestination(uploadsQueue));
 
-    const createReport = new NodejsFunction(this, "CreateReport", {
-      functionName: resourceName({ stage: props.stage, name: "create-report", type: "post" }),
-      role: new Role(this, "CreateReportRole", {
-        roleName: resourceName({ stage: props.stage, name: "create-report", type: "role" }),
-        assumedBy: new ServicePrincipal("lambda.amazonaws.com"),
-        managedPolicies: [ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaBasicExecutionRole")],
-      }),
+    const createReport = createNodeLambda(this, "CreateReport", {
+      stage,
+      name: "create-report",
+      type: "post",
       entry: "src/backend/api/create-report.ts",
-      runtime: Runtime.NODEJS_24_X,
-      environment: { TABLE_NAME: table.tableName },
-      // MiniStack runs Lambdas as local processes, without the AWS SDK that the
-      // real runtime provides, so the SDK has to be in the bundle.
-      bundling: { externalModules: [] },
+      environment: { TABLE_NAME: table.tableName, UPLOADS_BUCKET: uploads.bucketName },
     });
     table.grant(createReport, "dynamodb:PutItem");
+    // A presigned URL carries the permissions of the function that signed it.
+    createReport.addToRolePolicy(
+      new PolicyStatement({ actions: ["s3:PutObject"], resources: [uploads.arnForObjects("*")] }),
+    );
+
+    const markUploaded = createNodeLambda(this, "MarkUploaded", {
+      stage,
+      name: "mark-uploaded",
+      type: "queue",
+      entry: "src/backend/queue/mark-uploaded.ts",
+      environment: { TABLE_NAME: table.tableName },
+      timeout: MARK_UPLOADED_TIMEOUT,
+    });
+    table.grant(markUploaded, "dynamodb:UpdateItem");
+    markUploaded.addEventSource(new SqsEventSource(uploadsQueue, { reportBatchItemFailures: true }));
 
     const api = new HttpApi(this, "ReportsApi", {
-      apiName: resourceName({ stage: props.stage, name: "reports", type: "api" }),
+      apiName: resourceName({ stage, name: "reports", type: "api" }),
     });
     api.addRoutes({
       path: "/reports",

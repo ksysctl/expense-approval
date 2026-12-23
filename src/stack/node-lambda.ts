@@ -1,0 +1,35 @@
+import type { Duration } from "aws-cdk-lib";
+import { ManagedPolicy, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
+import { Runtime } from "aws-cdk-lib/aws-lambda";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import type { Construct } from "constructs";
+import { resourceName, type LambdaType } from "./naming";
+
+export interface NodeLambdaProps {
+  readonly stage: string;
+  readonly name: string;
+  readonly type: LambdaType;
+  readonly entry: string;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly timeout?: Duration;
+}
+
+/** Each function gets its own role, so a grant to one never reaches another. */
+export const createNodeLambda = (scope: Construct, id: string, props: NodeLambdaProps): NodejsFunction => {
+  const { stage, name, type, entry, environment, timeout } = props;
+  return new NodejsFunction(scope, id, {
+    functionName: resourceName({ stage, name, type }),
+    role: new Role(scope, `${id}Role`, {
+      roleName: resourceName({ stage, name, type: "role" }),
+      assumedBy: new ServicePrincipal("lambda.amazonaws.com"),
+      managedPolicies: [ManagedPolicy.fromAwsManagedPolicyName("service-role/AWSLambdaBasicExecutionRole")],
+    }),
+    entry,
+    runtime: Runtime.NODEJS_24_X,
+    environment,
+    timeout,
+    // MiniStack runs Lambdas as local processes, without the AWS SDK that the
+    // real runtime provides, so the SDK has to be in the bundle.
+    bundling: { externalModules: [] },
+  });
+};

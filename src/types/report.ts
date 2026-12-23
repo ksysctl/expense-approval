@@ -1,4 +1,4 @@
-export const ReportStatus = { AwaitingUpload: "AWAITING_UPLOAD" } as const;
+export const ReportStatus = { AwaitingUpload: "AWAITING_UPLOAD", Uploaded: "UPLOADED" } as const;
 export type ReportStatus = (typeof ReportStatus)[keyof typeof ReportStatus];
 
 export const REPORT_PK_PREFIX = "REPORT#";

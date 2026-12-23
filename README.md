@@ -3,10 +3,12 @@
 Expense report approval on AWS: DynamoDB, S3, SQS, Lambda, Step Functions, API Gateway and
 CDK. Runs on local AWS (MiniStack) or on a real account with the same code.
 
-Built so far (step 1 of 5): `POST /reports` creates a report in DynamoDB.
+Built so far (step 2 of 5): `POST /reports` creates a report and returns a link to upload its CSV.
+Uploading the CSV marks the report as uploaded.
 
 ```
 Client -> API Gateway -> Lambda (create-report) -> DynamoDB
+   \- uploads CSV -> S3 -> SQS (+ DLQ) -> Lambda (mark-uploaded) -> DynamoDB
 ```
 
 ## Use
@@ -60,7 +62,9 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | CloudFormation stack | `ea-dev-expense-approval-stack`   |
 | DynamoDB table       | `ea-dev-reports-table`            |
 | Lambda               | `ea-dev-create-report-post`       |
+| Lambda               | `ea-dev-mark-uploaded-queue`      |
 | IAM role             | `ea-dev-create-report-role`       |
+| IAM role             | `ea-dev-mark-uploaded-role`       |
 | HTTP API             | `ea-dev-reports-api`              |
 | S3 bucket            | `ea-dev-uploads-<account>-bucket` |
 | SQS queue            | `ea-dev-uploads-queue`            |
@@ -84,8 +88,21 @@ curl -X POST "$API/reports" -H 'content-type: application/json' \
   -d '{"employee":"ana","title":"Trip to Lima"}'
 ```
 
-`201` returns the report: `id`, `employee`, `title`, `status` (`AWAITING_UPLOAD`) and
-`createdAt`. `400` returns `{"error": "..."}` when a field is missing or blank.
+`201` returns the report: `id`, `employee`, `title`, `status` (`AWAITING_UPLOAD`), `createdAt`
+and `uploadUrl`. `400` returns `{"error": "..."}` when a field is missing or blank.
+
+### Upload the CSV
+
+Send the file to `uploadUrl` within 15 minutes. Anyone who has the link can use it, so do not
+log or share it.
+
+```bash
+curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
+```
+
+S3 then sends an event through the queue, and the report's `status` becomes `UPLOADED`. A
+message that fails three times moves to the dead-letter queue, and stays there for 14 days.
+The CSV's content is not checked yet.
 
 ## Data
 
@@ -94,6 +111,8 @@ One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`
 | Item   | pk            | sk     |
 |--------|---------------|--------|
 | Report | `REPORT#<id>` | `META` |
+
+The CSV of a report is stored in the uploads bucket as `<id>.csv`.
 
 ## Develop
 

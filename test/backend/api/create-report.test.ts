@@ -1,10 +1,18 @@
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/create-report";
+import { isRecord } from "../../../src/libs";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
-  process.env.TABLE_NAME = "reports";
+  Object.assign(process.env, {
+    TABLE_NAME: "reports",
+    UPLOADS_BUCKET: "uploads",
+    AWS_REGION: "us-east-1",
+    AWS_ACCESS_KEY_ID: "test",
+    AWS_SECRET_ACCESS_KEY: "test",
+  });
+  delete process.env.AWS_ENDPOINT_URL;
 });
 
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
@@ -31,6 +39,7 @@ describe("create-report handler", () => {
       title: "Trip",
       status: "AWAITING_UPLOAD",
       createdAt: expect.any(String),
+      uploadUrl: expect.any(String),
     });
 
     const command = send.mock.calls[0]?.[0];
@@ -39,6 +48,24 @@ describe("create-report handler", () => {
       TableName: "reports",
       Item: expect.objectContaining({ pk: expect.stringContaining("REPORT#"), sk: "META", employee: "ana" }),
     });
+  });
+
+  test("returns a link that uploads only this report's CSV, for 15 minutes", async () => {
+    const result = await handler({ body: VALID_BODY, isBase64Encoded: false });
+
+    const report: unknown = JSON.parse(result.body ?? "");
+    assert(isRecord(report) && typeof report.uploadUrl === "string");
+    const url = new URL(report.uploadUrl);
+    expect(url.origin + url.pathname).toBe(`https://uploads.s3.us-east-1.amazonaws.com/${String(report.id)}.csv`);
+    expect(url.searchParams.get("x-id")).toBe("PutObject");
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("900");
+    // A signed checksum would be that of an empty body, and S3 would reject every CSV.
+    expect([...url.searchParams.keys()].join()).not.toContain("checksum");
+  });
+
+  test("does not save the link, which is a credential", async () => {
+    await handler({ body: VALID_BODY, isBase64Encoded: false });
+    expect(send.mock.calls[0]?.[0].input).not.toHaveProperty("Item.uploadUrl");
   });
 
   test("accepts a base64 body, as API Gateway sends for some content types", async () => {
