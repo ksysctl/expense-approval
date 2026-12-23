@@ -288,5 +288,16 @@ describe("ExpenseApprovalStack", () => {
       template.resourceCountIs("AWS::ApiGatewayV2::Route", ROUTES.length);
       ROUTES.forEach((RouteKey) => template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey }));
     });
+
+    test("every route needs an access token of the page's client", () => {
+      template.allResourcesProperties("AWS::ApiGatewayV2::Route", {
+        AuthorizationType: "JWT",
+        AuthorizationScopes: ["openid", "aws.cognito.signin.user.admin"],
+      });
+      template.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", {
+        Name: "ea-test-users-authorizer",
+        JwtConfiguration: { Audience: [{ Ref: Match.stringLikeRegexp("PageClient") }] },
+      });
+    });
   });
 });

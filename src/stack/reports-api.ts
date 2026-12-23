@@ -1,6 +1,8 @@
 import type { ITable } from "aws-cdk-lib/aws-dynamodb";
 import { CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import { OAuthScope } from "aws-cdk-lib/aws-cognito";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
@@ -8,6 +10,7 @@ import type { StateMachine } from "aws-cdk-lib/aws-stepfunctions";
 import type { Construct } from "constructs";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
+import type { SignIn } from "./sign-in";
 
 export interface ReportsApiProps {
   readonly stage: string;
@@ -15,7 +18,12 @@ export interface ReportsApiProps {
   readonly uploads: IBucket;
   readonly workflow: StateMachine;
   readonly pageOrigin: string;
+  readonly signIn: Pick<SignIn, "pool" | "client">;
 }
+
+// A token needs one of these. An ID token has no scopes, so only access tokens pass.
+// The page's sign-in gives "openid", and the end-to-end check's gives the other one.
+const ACCESS_SCOPES = [OAuthScope.OPENID, OAuthScope.COGNITO_ADMIN].map(({ scopeName }) => scopeName);
 
 const METHODS = { get: HttpMethod.GET, post: HttpMethod.POST } as const;
 
@@ -28,14 +36,19 @@ interface Endpoint {
 }
 
 export const createReportsApi = (scope: Construct, props: ReportsApiProps): HttpApi => {
-  const { stage, table, uploads, workflow, pageOrigin } = props;
+  const { stage, table, uploads, workflow, pageOrigin, signIn } = props;
   const api = new HttpApi(scope, "ReportsApi", {
     apiName: resourceName({ stage, name: "reports", type: "api" }),
     corsPreflight: {
       allowOrigins: [pageOrigin],
       allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
-      allowHeaders: ["content-type"],
+      allowHeaders: ["authorization", "content-type"],
     },
+    defaultAuthorizer: new HttpUserPoolAuthorizer("SignedInUsers", signIn.pool, {
+      authorizerName: resourceName({ stage, name: "users", type: "authorizer" }),
+      userPoolClients: [signIn.client],
+    }),
+    defaultAuthorizationScopes: ACCESS_SCOPES,
   });
 
   const addEndpoint = ({ id, name, type, path, environment }: Endpoint): NodejsFunction => {

@@ -2,6 +2,7 @@
 export type ResourceType =
   | LambdaType
   | "api"
+  | "authorizer"
   | "bucket"
   | "client"
   | "dlq"
