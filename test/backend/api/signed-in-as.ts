@@ -9,6 +9,7 @@ import type { SignedInEvent } from "../../../src/libs";
  */
 export const signedInAs = (username: string, ...groups: readonly string[]): SignedInEvent => ({
   requestContext: {
+    requestId: "api-request-1",
     authorizer: {
       jwt: {
         claims: {

@@ -1,6 +1,7 @@
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/view-report";
+import { CONTEXT } from "../logs";
 import { signedInAs } from "./signed-in-as";
 
 // The handler reads its environment on import, so this has to run first.
@@ -23,7 +24,7 @@ describe("view-report handler", () => {
     { name: "a manager", user: signedInAs("luis", "managers") },
   ])("returns the report to $name", async ({ user }) => {
     send.mockImplementation(async () => ({ Items: [REPORT] }));
-    const result = await handler({ ...EVENT, ...user });
+    const result = await handler({ ...EVENT, ...user }, CONTEXT);
 
     expect(result).toMatchObject({
       statusCode: 200,
@@ -34,13 +35,13 @@ describe("view-report handler", () => {
 
   test("answers another employee as if the report did not exist", async () => {
     send.mockImplementation(async () => ({ Items: [REPORT] }));
-    const others = await handler({ ...EVENT, ...signedInAs("eva") });
+    const others = await handler({ ...EVENT, ...signedInAs("eva") }, CONTEXT);
     send.mockImplementation(async () => ({ Items: [] }));
-    expect(others).toEqual(await handler({ ...EVENT, ...signedInAs("eva") }));
+    expect(others).toEqual(await handler({ ...EVENT, ...signedInAs("eva") }, CONTEXT));
   });
 
   test("answers 404 for an unknown report", async () => {
     send.mockImplementation(async () => ({ Items: [] }));
-    expect((await handler(EVENT)).statusCode).toBe(404);
+    expect((await handler(EVENT, CONTEXT)).statusCode).toBe(404);
   });
 });

@@ -2,6 +2,7 @@ import { DynamoDBDocumentClient, TransactWriteCommand } from "@aws-sdk/lib-dynam
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/step-functions/save-decision";
 import { ReportStatus, type Decision } from "../../../src/types";
+import { CONTEXT } from "../logs";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
@@ -25,7 +26,7 @@ describe("save-decision handler", () => {
   });
 
   test("changes the status, adds history and removes the token together", async () => {
-    await handler({ reportId: REPORT_ID, decision });
+    await handler({ reportId: REPORT_ID, decision }, CONTEXT);
 
     const pk = `REPORT#${REPORT_ID}`;
     expect(send.mock.calls[0]?.[0].input).toMatchObject({
@@ -44,8 +45,8 @@ describe("save-decision handler", () => {
   });
 
   test("repeats with the same request token, which is not the one save-result uses", async () => {
-    await handler({ reportId: REPORT_ID, decision });
-    await handler({ reportId: REPORT_ID, decision });
+    await handler({ reportId: REPORT_ID, decision }, CONTEXT);
+    await handler({ reportId: REPORT_ID, decision }, CONTEXT);
 
     const tokens = send.mock.calls.map(([command]) =>
       command instanceof TransactWriteCommand ? command.input.ClientRequestToken : undefined,

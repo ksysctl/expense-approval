@@ -2,7 +2,15 @@ import { ConditionalCheckFailedException, DynamoDBClient } from "@aws-sdk/client
 import { ExecutionAlreadyExists, SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { SQSBatchItemFailure, SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
-import { parseUploadedKeys, reportIdFromKey, reportKey, requireEnv } from "../../libs";
+import {
+  LocalHandler,
+  parseUploadedKeys,
+  reportIdFromKey,
+  reportKey,
+  requireEnv,
+  type LogFields,
+  type Logger,
+} from "../../libs";
 import { ReportStatus } from "../../types";
 
 // Read at startup, so a badly configured function fails before it takes a message.
@@ -47,9 +55,10 @@ const markUploaded = async (reportId: string): Promise<void> => {
  * Starts the review of a report, at most once.
  *
  * @param {string} reportId - The report's id, which also names the execution.
+ * @param {Logger} logger - A logger that knows the report.
  * @throws {Error} If the report does not exist, or an AWS call fails.
  */
-const startReview = async (reportId: string): Promise<void> => {
+const startReview = async (reportId: string, logger: Logger): Promise<void> => {
   await markUploaded(reportId);
 
   try {
@@ -61,39 +70,93 @@ const startReview = async (reportId: string): Promise<void> => {
         input: JSON.stringify({ reportId }),
       }),
     );
+    logger.info("review started");
   } catch (err) {
     if (!(err instanceof ExecutionAlreadyExists)) throw err;
+
+    logger.info("review already started");
   }
 };
 
 /**
- * Handles one message, and returns it as a failure if it has to be delivered again.
+ * Starts a review, and logs the failure here, where the report is known.
+ *
+ * @param {string} reportId - The report's id.
+ * @param {Logger} logger - A logger that knows the report.
+ * @returns {Promise<boolean>} Whether the review runs. If not, the message must be delivered again.
+ */
+const tryStartReview = async (reportId: string, logger: Logger): Promise<boolean> => {
+  try {
+    await startReview(reportId, logger);
+
+    return true;
+  } catch (err) {
+    logger.error("review did not start", err);
+
+    return false;
+  }
+};
+
+/**
+ * Handles one message, and returns it as a failure if it has to be delivered again. It does not
+ * throw, so only this message is retried and not the whole batch.
  *
  * @param {SQSRecord} record - The queue message, with an S3 event as its body.
+ * @param {Logger} logger - A logger that knows the message.
  * @returns {Promise<readonly SQSBatchItemFailure[]>} The message's id if it failed, or else an
  *   empty list.
  */
-const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly SQSBatchItemFailure[]> => {
+const processMessage = async (
+  { body, messageId }: SQSRecord,
+  logger: Logger,
+): Promise<readonly SQSBatchItemFailure[]> => {
   try {
-    await Promise.all(parseUploadedKeys(body).map((key) => startReview(reportIdFromKey(key))));
+    const reportIds = parseUploadedKeys(body).map(reportIdFromKey);
+    const started = await Promise.all(
+      reportIds.map((reportId) => tryStartReview(reportId, logger.with({ reportId }))),
+    );
 
-    return [];
+    return started.every(Boolean) ? [] : [{ itemIdentifier: messageId }];
   } catch (err) {
-    // Reported instead of thrown, so only this message is retried and not the whole batch.
-    console.error("upload message failed", { messageId, err });
+    logger.error("upload message cannot be read", err);
 
     return [{ itemIdentifier: messageId }];
   }
 };
 
-/**
- * Starts a review for every CSV that S3 announces through the queue.
- *
- * @param {Pick<SQSEvent, "Records">} event - The batch of queue messages.
- * @returns {Promise<SQSBatchResponse>} The messages that SQS has to deliver again.
- */
-export const handler = async (event: Pick<SQSEvent, "Records">): Promise<SQSBatchResponse> => {
-  const failures = await Promise.all(event.Records.map(processMessage));
+type StartReviewEvent = Pick<SQSEvent, "Records">;
 
-  return { batchItemFailures: failures.flat() };
-};
+/** Starts a review for every CSV that S3 announces through the queue. */
+class StartReview extends LocalHandler<StartReviewEvent, SQSBatchResponse> {
+  /**
+   * None: a batch has several messages, so each gets a logger of its own.
+   *
+   * @returns {LogFields} No identifiers.
+   */
+  protected readonly readIds = (): LogFields => ({});
+
+  /**
+   * Handles the batch.
+   *
+   * @param {StartReviewEvent} event - The batch of queue messages.
+   * @param {Logger} logger - The logger of this invocation.
+   * @returns {Promise<SQSBatchResponse>} The messages that SQS has to deliver again.
+   */
+  protected async run({ Records }: StartReviewEvent, logger: Logger): Promise<SQSBatchResponse> {
+    const failures = await Promise.all(
+      Records.map((record) =>
+        processMessage(
+          record,
+          logger.with({
+            messageId: record.messageId,
+            attempt: Number(record.attributes.ApproximateReceiveCount),
+          }),
+        ),
+      ),
+    );
+
+    return { batchItemFailures: failures.flat() };
+  }
+}
+
+export const handler = new StartReview().handle;

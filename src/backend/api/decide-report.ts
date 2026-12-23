@@ -7,8 +7,9 @@ import {
   TaskTimedOut,
 } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
-import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import {
+  ApiHandler,
   approvalKey,
   parseDecision,
   readJsonBody,
@@ -17,9 +18,10 @@ import {
   RequestError,
   requireEnv,
   requireManager,
-  respond,
+  type ApiResult,
   type ItemKey,
   type JsonObject,
+  type Logger,
   type SignedInEvent,
 } from "../../libs";
 import { HttpStatus, type Decision } from "../../types";
@@ -76,20 +78,20 @@ const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<vo
   }
 };
 
-/**
- * `POST /reports/{id}/decision`: lets a manager decide on another person's pending report.
- *
- * @param {Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded" | "pathParameters"> & SignedInEvent} event -
- *   The request, with the report's id in its path and the decision in its JSON body.
- * @returns {Promise<APIGatewayProxyStructuredResultV2>} The response for API Gateway, also for the
- *   caller's mistakes.
- */
-export const handler = ({
-  pathParameters,
-  ...event
-}: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded" | "pathParameters"> &
-  SignedInEvent): Promise<APIGatewayProxyStructuredResultV2> =>
-  respond(async () => {
+type DecideReportEvent = Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded" | "pathParameters"> & SignedInEvent;
+
+/** `POST /reports/{id}/decision`: lets a manager decide on another person's pending report. */
+class DecideReport extends ApiHandler<DecideReportEvent> {
+  /**
+   * Answers the request.
+   *
+   * @param {DecideReportEvent} event - The request, with the report's id in its path and the
+   *   decision in its JSON body.
+   * @param {Logger} logger - The logger of this invocation.
+   * @returns {Promise<ApiResult>} What to answer.
+   * @throws {RequestError} If the caller made a mistake.
+   */
+  protected async answer({ pathParameters, ...event }: DecideReportEvent, logger: Logger): Promise<ApiResult> {
     const user = readUser(event);
     requireManager(user);
     const id = pathParameters?.id ?? "";
@@ -107,7 +109,11 @@ export const handler = ({
 
     // Step Functions accepts a token once, so of two managers deciding together only one wins.
     await resumeWorkflow(approval.taskToken, decision);
+    logger.info("decision sent to the workflow", { decision: decision.status });
 
     // The workflow saves the decision, so the report's status changes a moment after this.
     return { status: HttpStatus.Accepted, body: { id, ...decision } };
-  });
+  }
+}
+
+export const handler = new DecideReport().handle;

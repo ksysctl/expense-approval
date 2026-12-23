@@ -1,6 +1,7 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/step-functions/parse-report";
+import { CONTEXT } from "../logs";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
@@ -23,7 +24,7 @@ describe("parse-report handler", () => {
       Body: { transformToString },
     }));
 
-    expect(await handler({ reportId: "42" })).toMatchObject({
+    expect(await handler({ reportId: "42" }, CONTEXT)).toMatchObject({
       kind: "valid",
       rows: [{ line: 2, amount: "25.50" }],
     });
@@ -33,7 +34,7 @@ describe("parse-report handler", () => {
   test("rejects a huge file without reading it", async () => {
     send.mockImplementation(async () => ({ ContentLength: 100_001, Body: { transformToString } }));
 
-    expect(await handler({ reportId: "42" })).toEqual({
+    expect(await handler({ reportId: "42" }, CONTEXT)).toEqual({
       kind: "invalid",
       errors: ["the file is larger than 100000 bytes"],
     });

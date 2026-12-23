@@ -2,6 +2,7 @@ import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/create-report";
 import { isRecord } from "../../../src/types";
+import { CONTEXT } from "../logs";
 import { signedInAs } from "./signed-in-as";
 
 // The handler reads its environment on import, so this has to run first.
@@ -34,7 +35,7 @@ describe("create-report handler", () => {
       body: VALID_BODY,
       isBase64Encoded: false,
       ...signedInAs("ana"),
-    });
+    }, CONTEXT);
 
     expect(result.statusCode).toBe(201);
     const report: unknown = JSON.parse(result.body ?? "");
@@ -64,7 +65,7 @@ describe("create-report handler", () => {
       body: VALID_BODY,
       isBase64Encoded: false,
       ...signedInAs("ana"),
-    });
+    }, CONTEXT);
 
     const report: unknown = JSON.parse(result.body ?? "");
     assert(isRecord(report) && typeof report.uploadUrl === "string");
@@ -77,7 +78,7 @@ describe("create-report handler", () => {
   });
 
   test("does not save the link, which is a credential", async () => {
-    await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") });
+    await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") }, CONTEXT);
     expect(send.mock.calls[0]?.[0].input).not.toHaveProperty("Item.uploadUrl");
   });
 
@@ -87,7 +88,7 @@ describe("create-report handler", () => {
       body,
       isBase64Encoded: true,
       ...signedInAs("ana"),
-    })).statusCode).toBe(201);
+    }, CONTEXT)).statusCode).toBe(201);
   });
 
   test("rejects an invalid report and saves nothing", async () => {
@@ -95,7 +96,7 @@ describe("create-report handler", () => {
       body: '{"employee":"ana"}',
       isBase64Encoded: false,
       ...signedInAs("ana"),
-    });
+    }, CONTEXT);
 
     expect(result.statusCode).toBe(400);
     expect(JSON.parse(result.body ?? "")).toEqual({ error: '"title" must be a non-empty string' });
@@ -110,6 +111,6 @@ describe("create-report handler", () => {
       body: VALID_BODY,
       isBase64Encoded: false,
       ...signedInAs("ana"),
-    })).rejects.toThrow("table is down");
+    }, CONTEXT)).rejects.toThrow("table is down");
   });
 });

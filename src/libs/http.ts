@@ -1,4 +1,4 @@
-import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { HttpStatus, isRecord } from "../types";
 
 /** The caller's mistake: `message` is sent back to them. */
@@ -20,43 +20,6 @@ export class RequestError extends Error {
     super(message, options);
   }
 }
-
-/** What an endpoint returns, before it becomes an API Gateway response. */
-export interface ApiResult {
-  readonly status: HttpStatus;
-  readonly body: object;
-}
-
-/**
- * Turns a result into the JSON response that API Gateway expects.
- *
- * @param {ApiResult} result - The status, and the body before it is JSON.
- * @returns {APIGatewayProxyStructuredResultV2} The response for API Gateway.
- */
-const toResponse = ({ status, body }: ApiResult): APIGatewayProxyStructuredResultV2 => ({
-  statusCode: status,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
-
-/**
- * Runs an endpoint, and answers its request errors.
- *
- * @param {() => Promise<ApiResult>} run - The endpoint's work.
- * @returns {Promise<APIGatewayProxyStructuredResultV2>} The endpoint's result, or the answer to its
- *   `RequestError`.
- * @throws {Error} Anything unexpected, for Lambda to log it and API Gateway to answer 500.
- */
-export const respond = async (run: () => Promise<ApiResult>): Promise<APIGatewayProxyStructuredResultV2> => {
-  try {
-    return toResponse(await run());
-  } catch (err) {
-    // Anything else is our fault: rethrow, so it is logged and returned as a 500.
-    if (!(err instanceof RequestError)) throw err;
-
-    return toResponse({ status: err.status, body: { error: err.message } });
-  }
-};
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 

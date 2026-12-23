@@ -177,6 +177,37 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  describe("logs", () => {
+    const LOG_GROUP = Match.stringLikeRegexp("^Logs");
+
+    test("are kept for a month in one group, which is deleted with the stack", () => {
+      template.hasResource("AWS::Logs::LogGroup", {
+        DeletionPolicy: "Delete",
+        Properties: { LogGroupName: "ea-test-expenses-logs", RetentionInDays: 30 },
+      });
+    });
+
+    test("of every Lambda of the app go to the group", () => {
+      const functions = Object.values(
+        template.findResources("AWS::Lambda::Function", { Properties: { Runtime: "nodejs24.x" } }),
+      );
+      expect(functions).toHaveLength(11);
+      functions.forEach(({ Properties }) =>
+        expect(Properties.LoggingConfig).toEqual({ LogGroup: { Ref: expect.stringContaining("Logs") } }),
+      );
+    });
+
+    test("of the workflow have its failures, without the data that holds the task token", () => {
+      template.hasResourceProperties("AWS::StepFunctions::StateMachine", {
+        LoggingConfiguration: {
+          Level: "ERROR",
+          IncludeExecutionData: false,
+          Destinations: [{ CloudWatchLogsLogGroup: { LogGroupArn: { "Fn::GetAtt": [LOG_GROUP, "Arn"] } } }],
+        },
+      });
+    });
+  });
+
   describe("web page", () => {
     test("is served over HTTPS, from a bucket that only its distribution can read", () => {
       template.hasResourceProperties("AWS::CloudFront::Distribution", {

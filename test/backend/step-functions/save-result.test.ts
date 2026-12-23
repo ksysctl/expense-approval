@@ -2,6 +2,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/step-functions/save-result";
 import { ReportStatus, type Expense } from "../../../src/types";
+import { CONTEXT } from "../logs";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
@@ -32,7 +33,7 @@ describe("save-result handler", () => {
       reportId: "42",
       status: ReportStatus.Approved,
       summary: { kind: "valid", expenses: [expense], totalCents: 2550 },
-    });
+    }, CONTEXT);
 
     expect(send).toHaveBeenCalledOnce();
     expect(send.mock.calls[0]?.[0].input).toMatchObject({
@@ -60,7 +61,7 @@ describe("save-result handler", () => {
       reportId: "42",
       status: ReportStatus.Rejected,
       summary: { kind: "invalid", errors: ["line 2: category is empty"] },
-    });
+    }, CONTEXT);
 
     expect(send.mock.calls[0]?.[0].input).toMatchObject({
       TransactItems: [

@@ -4,6 +4,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import type { SQSRecord } from "aws-lambda";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/queue/start-review";
+import { CONTEXT, readLogs } from "../logs";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
@@ -64,7 +65,7 @@ describe("start-review handler", () => {
   beforeEach(() => {
     send.mockImplementation(async () => ({}));
     startExecution.mockImplementation(async () => ({}));
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -73,7 +74,7 @@ describe("start-review handler", () => {
   });
 
   test("marks the report, only if it still waits for its CSV", async () => {
-    expect(await handler({ Records: [upload("42")] })).toEqual({ batchItemFailures: [] });
+    expect(await handler({ Records: [upload("42")] }, CONTEXT)).toEqual({ batchItemFailures: [] });
 
     expect(send).toHaveBeenCalledOnce();
     expect(send.mock.calls[0]?.[0].input).toMatchObject({
@@ -85,7 +86,7 @@ describe("start-review handler", () => {
   });
 
   test("starts one review per report, named after it", async () => {
-    await handler({ Records: [upload("42")] });
+    await handler({ Records: [upload("42")] }, CONTEXT);
 
     expect(startExecution).toHaveBeenCalledOnce();
     expect(startExecution.mock.calls[0]?.[0].input).toEqual({
@@ -99,7 +100,7 @@ describe("start-review handler", () => {
     send.mockImplementation(async () => {
       throw conditionFailed({ status: { S: "UPLOADED" } });
     });
-    await handler({ Records: [upload("42")] });
+    await handler({ Records: [upload("42")] }, CONTEXT);
     expect(startExecution).toHaveBeenCalledOnce();
   });
 
@@ -107,7 +108,7 @@ describe("start-review handler", () => {
     startExecution.mockImplementation(async () => {
       throw new Error("throttled");
     });
-    expect(await handler({ Records: [upload("42")] })).toEqual({ batchItemFailures: [{ itemIdentifier: "42" }] });
+    expect(await handler({ Records: [upload("42")] }, CONTEXT)).toEqual({ batchItemFailures: [{ itemIdentifier: "42" }] });
   });
 
   test("ignores a repeated message", async () => {
@@ -117,7 +118,7 @@ describe("start-review handler", () => {
     send.mockImplementation(async () => {
       throw conditionFailed({ status: { S: "UPLOADED" } });
     });
-    expect(await handler({ Records: [upload("42")] })).toEqual({ batchItemFailures: [] });
+    expect(await handler({ Records: [upload("42")] }, CONTEXT)).toEqual({ batchItemFailures: [] });
   });
 
   test.each([
@@ -127,12 +128,31 @@ describe("start-review handler", () => {
     send.mockImplementation(async () => {
       throw error;
     });
-    expect(await handler({ Records: [upload("42")] })).toEqual({ batchItemFailures: [{ itemIdentifier: "42" }] });
+    expect(await handler({ Records: [upload("42")] }, CONTEXT)).toEqual({ batchItemFailures: [{ itemIdentifier: "42" }] });
     expect(startExecution).not.toHaveBeenCalled();
   });
 
+  test("logs a failure once, with the message, the attempt and the report", async () => {
+    startExecution.mockImplementation(async () => {
+      throw new Error("throttled");
+    });
+    await handler({ Records: [upload("42")] }, CONTEXT);
+
+    expect(readLogs()).toMatchObject([
+      {
+        level: "error",
+        message: "review did not start",
+        requestId: "request-1",
+        messageId: "42",
+        attempt: 1,
+        reportId: "42",
+        error: { message: "throttled" },
+      },
+    ]);
+  });
+
   test("retries only the failed message of a batch", async () => {
-    const result = await handler({ Records: [upload("1"), message("bad", "{"), upload("2")] });
+    const result = await handler({ Records: [upload("1"), message("bad", "{"), upload("2")] }, CONTEXT);
 
     expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: "bad" }] });
     expect(send).toHaveBeenCalledTimes(2);

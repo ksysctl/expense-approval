@@ -2,6 +2,7 @@ import { SFNClient, TaskTimedOut } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/decide-report";
+import { CONTEXT, readLogs } from "../logs";
 import { signedInAs } from "./signed-in-as";
 
 // The handler reads its environment on import, so this has to run first.
@@ -34,6 +35,7 @@ const storeItems = (items: StoredItems): void => {
 
 describe("decide-report handler", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     storeItems({ META: { id: "42", employee: "ana" }, APPROVAL: { taskToken: "token" } });
     resume.mockImplementation(async () => ({}));
   });
@@ -44,7 +46,7 @@ describe("decide-report handler", () => {
   });
 
   test("resumes the workflow with the decision, and does not return the token", async () => {
-    const result = await handler(EVENT);
+    const result = await handler(EVENT, CONTEXT);
 
     expect(result.statusCode).toBe(202);
     expect(result.body).not.toContain("token");
@@ -54,12 +56,28 @@ describe("decide-report handler", () => {
     });
   });
 
+  test("logs who decided what on which report, without the token", async () => {
+    await handler(EVENT, CONTEXT);
+
+    const ids = {
+      requestId: "request-1",
+      apiRequestId: "api-request-1",
+      user: "luis",
+      reportId: "42",
+    };
+    expect(readLogs()).toMatchObject([
+      { ...ids, message: "decision sent to the workflow", decision: "APPROVED" },
+      { ...ids, message: "request answered", status: 202 },
+    ]);
+    expect(JSON.stringify(readLogs())).not.toContain("token");
+  });
+
   test.each<{ readonly name: string; readonly items: StoredItems; readonly statusCode: number }>([
     { name: "an unknown report", items: {}, statusCode: 404 },
     { name: "a report that does not wait", items: { META: { id: "42" } }, statusCode: 409 },
   ])("refuses $name with $statusCode", async ({ items, statusCode }) => {
     storeItems(items);
-    expect((await handler(EVENT)).statusCode).toBe(statusCode);
+    expect((await handler(EVENT, CONTEXT)).statusCode).toBe(statusCode);
     expect(resume).not.toHaveBeenCalled();
   });
 
@@ -67,7 +85,7 @@ describe("decide-report handler", () => {
     { name: "an employee", user: signedInAs("ana") },
     { name: "a manager's own report", user: signedInAs("ana", "managers") },
   ])("refuses $name with 403", async ({ user }) => {
-    expect((await handler({ ...EVENT, ...user })).statusCode).toBe(403);
+    expect((await handler({ ...EVENT, ...user }, CONTEXT)).statusCode).toBe(403);
     expect(resume).not.toHaveBeenCalled();
   });
 
@@ -75,13 +93,13 @@ describe("decide-report handler", () => {
     resume.mockImplementation(async () => {
       throw new TaskTimedOut({ message: "closed", $metadata: {} });
     });
-    expect((await handler(EVENT)).statusCode).toBe(409);
+    expect((await handler(EVENT, CONTEXT)).statusCode).toBe(409);
   });
 
   test("lets other workflow errors through, so they become a 500", async () => {
     resume.mockImplementation(async () => {
       throw new Error("throttled");
     });
-    await expect(handler(EVENT)).rejects.toThrow("throttled");
+    await expect(handler(EVENT, CONTEXT)).rejects.toThrow("throttled");
   });
 });

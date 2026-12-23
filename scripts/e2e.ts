@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
+import { CloudWatchLogsClient, FilterLogEventsCommand } from "@aws-sdk/client-cloudwatch-logs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { reportKey, type JsonObject } from "../src/libs";
@@ -33,6 +34,7 @@ const post = (user: TestUser, path: string, body: object): Promise<Response> =>
     body: JSON.stringify(body),
   });
 
+const logs = new CloudWatchLogsClient();
 const table = DynamoDBDocumentClient.from(new DynamoDBClient());
 
 const POLL_ATTEMPTS = 40;
@@ -359,6 +361,55 @@ const checkBadRequests = async (employee: TestUser): Promise<void> => {
   console.log("ok: a report without a title is refused");
 };
 
+/**
+ * Polls until CloudWatch finds these messages by the report's id. Logs arrive with a delay.
+ *
+ * @param {string} reportId - The report to search for.
+ * @param {readonly string[]} messages - The messages that its log lines must include.
+ * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to look.
+ * @returns {Promise<void>} Settles when all messages are there, or the check fails.
+ */
+const waitForLogs = async (
+  reportId: string,
+  messages: readonly string[],
+  attempts = POLL_ATTEMPTS,
+): Promise<void> => {
+  const { events = [] } = await logs.send(
+    new FilterLogEventsCommand({
+      logGroupName: readOutput(StackOutput.LogGroup),
+      // Not a JSON pattern such as { $.reportId = "..." }: MiniStack ignores those.
+      filterPattern: `"${reportId}"`,
+    }),
+  );
+  const missing = messages.filter(
+    (text) => !events.some(({ message }) => message?.includes(`"message":"${text}"`)),
+  );
+
+  if (!missing.length) return;
+
+  assert(attempts, `the logs of the report miss: ${missing.join(", ")}`);
+  await setTimeout(POLL_INTERVAL_MS);
+
+  return waitForLogs(reportId, messages, attempts - 1);
+};
+
+/**
+ * Checks that one search in the logs follows a report from the API to the end of its review.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ */
+const checkLogs = async (employee: TestUser): Promise<void> => {
+  const id = await createLargeReport(employee, "Logs");
+  await waitForLogs(id, [
+    "report created",
+    "review started",
+    "csv parsed",
+    "result saved",
+    "waiting for a manager",
+  ]);
+  console.log("ok: the logs follow a report by its id");
+};
+
 const run = Date.now();
 await withTestUsers(
   [
@@ -371,6 +422,7 @@ await withTestUsers(
     await Promise.all([
       checkPage(employee),
       checkBadRequests(employee),
+      checkLogs(employee),
       checkAccess(employee, other, manager),
       ...reviews.map((review) => checkReview(employee, review)),
       ...DECISION_STATUSES.map((decision) => checkDecision(employee, manager, decision)),

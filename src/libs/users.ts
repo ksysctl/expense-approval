@@ -1,9 +1,14 @@
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { HttpStatus, MANAGERS_GROUP, type Report, type User } from "../types";
 import { RequestError, type JsonObject } from "./http";
+import type { LogFields } from "./logger";
 
 /** What API Gateway adds to a request after it has checked the token. */
 export interface SignedInEvent {
-  readonly requestContext: { readonly authorizer: { readonly jwt: { readonly claims: JsonObject } } };
+  readonly requestContext: {
+    readonly requestId: string;
+    readonly authorizer: { readonly jwt: { readonly claims: JsonObject } };
+  };
 }
 
 /**
@@ -30,6 +35,23 @@ export const readUser = ({ requestContext }: SignedInEvent): User => {
 
   return { name: username, isManager: parseGroups(groups).includes(MANAGERS_GROUP) };
 };
+
+/**
+ * The identifiers for the logs of a request. `apiRequestId` is also in the response, as the
+ * `apigw-requestid` header.
+ *
+ * @param {SignedInEvent & Partial<Pick<APIGatewayProxyEventV2, "pathParameters">>} event - The
+ *   request. If its path has an id, it is a report's.
+ * @returns {LogFields} The identifiers. Those that the request does not have are `undefined`.
+ */
+export const readRequestIds = ({
+  requestContext,
+  pathParameters,
+}: SignedInEvent & Partial<Pick<APIGatewayProxyEventV2, "pathParameters">>): LogFields => ({
+  apiRequestId: requestContext.requestId,
+  user: requestContext.authorizer.jwt.claims.username,
+  reportId: pathParameters?.id,
+});
 
 /**
  * Throws a 403 unless the user is a manager.

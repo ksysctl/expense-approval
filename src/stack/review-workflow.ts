@@ -2,6 +2,7 @@ import { Duration } from "aws-cdk-lib";
 import type { ITable } from "aws-cdk-lib/aws-dynamodb";
 import { PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import type { ILogGroup } from "aws-cdk-lib/aws-logs";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
 import {
   Choice,
@@ -11,6 +12,7 @@ import {
   Fail,
   IntegrationPattern,
   JsonPath,
+  LogLevel,
   Map,
   StateMachine,
   TaskInput,
@@ -28,6 +30,7 @@ export interface ReviewWorkflowProps {
   readonly stage: string;
   readonly table: ITable;
   readonly uploads: IBucket;
+  readonly logGroup: ILogGroup;
 }
 
 const AUTO_APPROVE_LIMIT_CENTS = 500_00;
@@ -50,7 +53,7 @@ const RETRY = {
  * @returns {StateMachine} The state machine.
  */
 export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProps): StateMachine => {
-  const { stage, table, uploads } = props;
+  const { stage, table, uploads, logGroup } = props;
   /**
    * Creates the Lambda of one step. `name` is also the name of the handler's file.
    *
@@ -67,6 +70,7 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
       type: "step",
       entry: `src/backend/step-functions/${name}.ts`,
       environment,
+      logGroup,
       timeout: Duration.seconds(10),
     });
 
@@ -112,6 +116,10 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
 
   const checkExpenses = new Map(scope, "CheckExpenses", {
     itemsPath: "$.parsed.rows",
+    itemSelector: {
+      reportId: JsonPath.stringAt("$.reportId"),
+      row: JsonPath.objectAt("$$.Map.Item.Value"),
+    },
     resultPath: "$.checks",
   })
     .itemProcessor(
@@ -126,7 +134,10 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
 
   const summarize = new LambdaInvoke(scope, "Summarize", {
     lambdaFunction: summarizeReport,
-    payload: TaskInput.fromObject({ checks: JsonPath.objectAt("$.checks") }),
+    payload: TaskInput.fromObject({
+      reportId: JsonPath.stringAt("$.reportId"),
+      checks: JsonPath.objectAt("$.checks"),
+    }),
     payloadResponseOnly: true,
     resultPath: "$.summary",
   })
@@ -226,5 +237,12 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
       assumedBy: new ServicePrincipal("states.amazonaws.com"),
     }),
     definitionBody: DefinitionBody.fromChainable(definition),
+    logs: {
+      destination: logGroup,
+      level: LogLevel.ERROR,
+      // The data includes the task token, which must not be in the logs. The name of the
+      // execution is the report's id, which is enough to find the rest.
+      includeExecutionData: false,
+    },
   });
 };

@@ -1,6 +1,7 @@
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
+import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { BlockPublicAccess, Bucket, BucketEncryption, EventType, HttpMethods } from "aws-cdk-lib/aws-s3";
 import { SqsDestination } from "aws-cdk-lib/aws-s3-notifications";
 import { Queue } from "aws-cdk-lib/aws-sqs";
@@ -31,6 +32,7 @@ export const StackOutput = {
   LoginUrl: "LoginUrl",
   ApiId: "ApiId",
   ApiUrl: "ApiUrl",
+  LogGroup: "LogGroupName",
 } as const;
 export type StackOutput = (typeof StackOutput)[keyof typeof StackOutput];
 
@@ -53,6 +55,13 @@ export class ExpenseApprovalStack extends Stack {
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
     super(scope, id, props);
     const { stage, localEndpoint } = props;
+
+    // One group for all Lambdas and the workflow, so one search follows a report through all of them.
+    const logGroup = new LogGroup(this, "Logs", {
+      logGroupName: resourceName({ stage, name: "expenses", type: "logs" }),
+      retention: RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
 
     const page = createWebPage(this, { stage, localEndpoint });
     const signIn = createSignIn(this, { stage, pageOrigin: page.origin, localEndpoint });
@@ -101,7 +110,7 @@ export class ExpenseApprovalStack extends Stack {
     });
     uploads.addEventNotification(EventType.OBJECT_CREATED, new SqsDestination(uploadsQueue));
 
-    const workflow = createReviewWorkflow(this, { stage, table, uploads });
+    const workflow = createReviewWorkflow(this, { stage, table, uploads, logGroup });
 
     const startReview = createNodeLambda(this, "StartReview", {
       stage,
@@ -109,6 +118,7 @@ export class ExpenseApprovalStack extends Stack {
       type: "queue",
       entry: "src/backend/queue/start-review.ts",
       environment: { TABLE_NAME: table.tableName, WORKFLOW_ARN: workflow.stateMachineArn },
+      logGroup,
       timeout: START_REVIEW_TIMEOUT,
     });
     table.grant(startReview, "dynamodb:UpdateItem");
@@ -120,6 +130,7 @@ export class ExpenseApprovalStack extends Stack {
       table,
       uploads,
       workflow,
+      logGroup,
       pageOrigin: page.origin,
       signIn,
     });
@@ -134,5 +145,6 @@ export class ExpenseApprovalStack extends Stack {
     new CfnOutput(this, StackOutput.LoginUrl, { value: signIn.loginUrl });
     new CfnOutput(this, StackOutput.ApiId, { value: api.apiId });
     new CfnOutput(this, StackOutput.ApiUrl, { value: api.apiEndpoint });
+    new CfnOutput(this, StackOutput.LogGroup, { value: logGroup.logGroupName });
   }
 }

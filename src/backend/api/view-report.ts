@@ -1,14 +1,15 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import {
+  ApiHandler,
   canView,
   readUser,
   reportKey,
   RequestError,
   requireEnv,
-  respond,
   toReportView,
+  type ApiResult,
   type SignedInEvent,
 } from "../../libs";
 import { HttpStatus } from "../../types";
@@ -18,19 +19,18 @@ const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-/**
- * `GET /reports/{id}`: returns a report with its expenses and history, to its owner or a manager.
- *
- * @param {Pick<APIGatewayProxyEventV2, "pathParameters"> & SignedInEvent} event - The request, with
- *   the report's id in its path.
- * @returns {Promise<APIGatewayProxyStructuredResultV2>} The response for API Gateway, also for the
- *   caller's mistakes.
- */
-export const handler = ({
-  pathParameters,
-  ...event
-}: Pick<APIGatewayProxyEventV2, "pathParameters"> & SignedInEvent): Promise<APIGatewayProxyStructuredResultV2> =>
-  respond(async () => {
+type ViewReportEvent = Pick<APIGatewayProxyEventV2, "pathParameters"> & SignedInEvent;
+
+/** `GET /reports/{id}`: returns a report with its expenses and history, to its owner or a manager. */
+class ViewReport extends ApiHandler<ViewReportEvent> {
+  /**
+   * Answers the request.
+   *
+   * @param {ViewReportEvent} event - The request, with the report's id in its path.
+   * @returns {Promise<ApiResult>} What to answer.
+   * @throws {RequestError} If the caller made a mistake.
+   */
+  protected async answer({ pathParameters, ...event }: ViewReportEvent): Promise<ApiResult> {
     const user = readUser(event);
     // One page is enough: a report has at most 99 expenses, far below DynamoDB's 1 MB per page.
     const { Items = [] } = await client.send(
@@ -47,4 +47,7 @@ export const handler = ({
     if (!report || !canView(user, report)) throw new RequestError(HttpStatus.NotFound, "there is no such report");
 
     return { status: HttpStatus.Ok, body: report };
-  });
+  }
+}
+
+export const handler = new ViewReport().handle;

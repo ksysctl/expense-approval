@@ -88,6 +88,7 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | Lambda                | `ea-dev-save-result-step`                              |
 | Lambda                | `ea-dev-request-approval-step`                         |
 | Lambda                | `ea-dev-save-decision-step`                            |
+| CloudWatch log group  | `ea-dev-expenses-logs`                                 |
 | Workflow              | `ea-dev-review-report-workflow`                        |
 | IAM role              | `ea-dev-<name>-role`, one for each Lambda and workflow |
 | HTTP API              | `ea-dev-reports-api`                                   |
@@ -220,7 +221,7 @@ The file can be up to 100 KB. One invalid line rejects the whole report.
 | `APPROVED`        | up to $500, or a manager agreed; `totalCents` has the total             |
 | `PENDING`         | more than $500, so it waits for a manager; `totalCents` has the total   |
 | `REJECTED`        | the CSV is invalid (`errors` lists every problem), or a manager refused |
-| `FAILED`          | a workflow step broke, also after its retries; see its execution log    |
+| `FAILED`          | a workflow step broke, also after its retries; see [Logs](#logs)        |
 
 A manager has 7 days to decide. After that, the workflow rejects the report.
 
@@ -246,6 +247,46 @@ Expenses are saved for approved and pending reports, with the amount in cents. T
 padded to 6 digits, which keeps the order of the file.
 
 The CSV of a report is stored in the uploads bucket as `<id>.csv`.
+
+## Logs
+
+All Lambdas write to one CloudWatch log group, `ea-<stage>-expenses-logs`, which keeps 30 days. Each
+line is a JSON object with a `timestamp`, a `level` (`info`, `warn` or `error`), a `message` and
+these identifiers:
+
+| Field          | Identifies                                                                | In the lines of      |
+|----------------|---------------------------------------------------------------------------|----------------------|
+| `reportId`     | the report, from its creation to the decision                             | all, if there is one |
+| `function`     | the Lambda                                                                | all                  |
+| `requestId`    | one run of the Lambda, also in the lines that AWS adds                    | all                  |
+| `apiRequestId` | the API request, also in the response as the `apigw-requestid` header     | API                  |
+| `user`         | who sent the request, by username                                         | API                  |
+| `messageId`    | the queue message; `attempt` counts its deliveries                        | `start-review`       |
+| `line`         | the line of the CSV                                                       | `check-expense`      |
+
+`warn` is a request that was refused, or a file that is too large. `error` is a failure to look at,
+with its stack in `error`. The rest of a failed request or step is found by its `requestId`.
+
+To follow one report, or to see the latest errors, use CloudWatch Logs Insights on AWS:
+
+```
+filter reportId = "<id>" | sort @timestamp | display @timestamp, level, function, message, error.message
+filter level = "error" or @message like "Task timed out" | sort @timestamp desc
+```
+
+MiniStack does not filter by JSON fields, so there, search for text from a terminal. This also works on
+AWS, without `aws-local run --`. Use `'"level" "error"'` as the pattern to see the errors:
+
+```bash
+aws-local run -- aws logs filter-log-events --log-group-name ea-dev-expenses-logs \
+  --filter-pattern '"<report id>"' --query 'events[].[message]' --output text
+```
+
+A Lambda that runs out of time or memory cannot log that itself. AWS adds a plain text line instead,
+such as `Task timed out`. On AWS, the workflow also logs its failed executions to the group, under
+`execution_arn`, which ends with the report's id. MiniStack does not write those.
+
+Tokens and presigned URLs are never logged.
 
 ## Develop
 

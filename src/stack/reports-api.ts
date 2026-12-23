@@ -5,6 +5,7 @@ import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations
 import { OAuthScope } from "aws-cdk-lib/aws-cognito";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import type { ILogGroup } from "aws-cdk-lib/aws-logs";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
 import type { StateMachine } from "aws-cdk-lib/aws-stepfunctions";
 import type { Construct } from "constructs";
@@ -18,6 +19,7 @@ export interface ReportsApiProps {
   readonly table: ITable;
   readonly uploads: IBucket;
   readonly workflow: StateMachine;
+  readonly logGroup: ILogGroup;
   readonly pageOrigin: string;
   readonly signIn: Pick<SignIn, "pool" | "client">;
 }
@@ -46,7 +48,7 @@ interface Endpoint {
  * @returns {HttpApi} The API, with all its routes.
  */
 export const createReportsApi = (scope: Construct, props: ReportsApiProps): HttpApi => {
-  const { stage, table, uploads, workflow, pageOrigin, signIn } = props;
+  const { stage, table, uploads, workflow, logGroup, pageOrigin, signIn } = props;
   const api = new HttpApi(scope, "ReportsApi", {
     apiName: resourceName({ stage, name: "reports", type: "api" }),
     corsPreflight: {
@@ -74,6 +76,7 @@ export const createReportsApi = (scope: Construct, props: ReportsApiProps): Http
       type,
       entry: `src/backend/api/${name}.ts`,
       environment: { TABLE_NAME: table.tableName, ...environment },
+      logGroup,
     });
     api.addRoutes({
       path,

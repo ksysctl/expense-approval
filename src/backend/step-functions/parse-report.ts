@@ -1,5 +1,13 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { createS3Client, parseExpenseCsv, requireEnv, uploadKey } from "../../libs";
+import {
+  createS3Client,
+  LocalHandler,
+  parseExpenseCsv,
+  readStepIds,
+  requireEnv,
+  uploadKey,
+  type Logger,
+} from "../../libs";
 import type { ParsedCsv } from "../../types";
 
 // Read at startup, so a badly configured function fails before it takes a report.
@@ -11,20 +19,38 @@ const MAX_CSV_BYTES = 100_000;
 
 const s3 = createS3Client();
 
-/**
- * Workflow step: reads the CSV. An invalid file is a result, not an error, so it is not retried.
- *
- * @param {{ readonly reportId: string }} input - The id of the uploaded report.
- * @returns {Promise<ParsedCsv>} The lines of the CSV, or why it cannot be read.
- */
-export const handler = async ({ reportId }: { readonly reportId: string }): Promise<ParsedCsv> => {
-  const { Body, ContentLength = 0 } = await s3.send(
-    new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: uploadKey(reportId) }),
-  );
+/** What the workflow sends after an upload. */
+export interface ParseReportInput {
+  readonly reportId: string;
+}
 
-  if (ContentLength > MAX_CSV_BYTES) {
-    return { kind: "invalid", errors: [`the file is larger than ${MAX_CSV_BYTES} bytes`] };
+/** Workflow step: reads the CSV. An invalid file is a result, not an error, so it is not retried. */
+class ParseReport extends LocalHandler<ParseReportInput, ParsedCsv> {
+  protected readonly readIds = readStepIds;
+
+  /**
+   * Reads and parses the file.
+   *
+   * @param {ParseReportInput} input - The id of the uploaded report.
+   * @param {Logger} logger - The logger of this invocation.
+   * @returns {Promise<ParsedCsv>} The lines of the CSV, or why it cannot be read.
+   */
+  protected async run({ reportId }: ParseReportInput, logger: Logger): Promise<ParsedCsv> {
+    const { Body, ContentLength = 0 } = await s3.send(
+      new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: uploadKey(reportId) }),
+    );
+
+    if (ContentLength > MAX_CSV_BYTES) {
+      logger.warn("csv too large", { bytes: ContentLength });
+
+      return { kind: "invalid", errors: [`the file is larger than ${MAX_CSV_BYTES} bytes`] };
+    }
+
+    const parsed = parseExpenseCsv((await Body?.transformToString()) ?? "");
+    logger.info("csv parsed", { result: parsed.kind });
+
+    return parsed;
   }
+}
 
-  return parseExpenseCsv((await Body?.transformToString()) ?? "");
-};
+export const handler = new ParseReport().handle;

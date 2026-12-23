@@ -121,6 +121,11 @@ and scripts. Files in `backend/` are Lambda entry points, so they have no `index
 **Lambda**
 - One handler per file in `src/backend/<group>/`. Keep parsing and rules in plain functions in
   `src/libs/`.
+- Every handler is a class, exported as `new CreateReport().handle`. REST endpoints extend
+  `ApiHandler`, and the others `LocalHandler`. Its one instance serves all invocations, so keep
+  nothing about a single one in its fields.
+- Log through the `Logger` that the method gets, never through `console`. Pass identifiers such as
+  `reportId` as fields, not inside the message.
 - Create SDK clients outside the handler, so warm starts reuse them.
 - Create S3 clients with `createS3Client` in `src/libs/`. MiniStack needs its settings.
 - Bad input returns a 400 with a clear message. Rethrow anything unexpected, so it is logged

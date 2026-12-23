@@ -3,16 +3,18 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import {
+  ApiHandler,
   createS3Client,
   parseNewReport,
   readJsonBody,
   readUser,
   requireEnv,
-  respond,
   toReportItem,
   uploadKey,
+  type ApiResult,
+  type Logger,
   type SignedInEvent,
 } from "../../libs";
 import { HttpStatus, ReportStatus, type Report } from "../../types";
@@ -37,18 +39,19 @@ const signUploadUrl = (reportId: string): Promise<string> =>
     expiresIn: UPLOAD_URL_SECONDS,
   });
 
-/**
- * `POST /reports`: saves a new report, and returns it with the URL for its CSV.
- *
- * @param {Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded"> & SignedInEvent} event - The
- *   request, with the title in its JSON body.
- * @returns {Promise<APIGatewayProxyStructuredResultV2>} The response for API Gateway, also for the
- *   caller's mistakes.
- */
-export const handler = (
-  event: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded"> & SignedInEvent,
-): Promise<APIGatewayProxyStructuredResultV2> =>
-  respond(async () => {
+type CreateReportEvent = Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded"> & SignedInEvent;
+
+/** `POST /reports`: saves a new report, and returns it with the URL for its CSV. */
+class CreateReport extends ApiHandler<CreateReportEvent> {
+  /**
+   * Answers the request.
+   *
+   * @param {CreateReportEvent} event - The request, with the title in its JSON body.
+   * @param {Logger} logger - The logger of this invocation.
+   * @returns {Promise<ApiResult>} What to answer.
+   * @throws {RequestError} If the caller made a mistake.
+   */
+  protected async answer(event: CreateReportEvent, logger: Logger): Promise<ApiResult> {
     const report: Report = {
       id: randomUUID(),
       ...parseNewReport(readJsonBody(event), readUser(event).name),
@@ -58,6 +61,10 @@ export const handler = (
     // Signed first: if signing fails, no report is left without a way to upload its CSV.
     const uploadUrl = await signUploadUrl(report.id);
     await client.send(new PutCommand({ TableName: TABLE_NAME, Item: toReportItem(report) }));
+    logger.info("report created", { reportId: report.id });
 
     return { status: HttpStatus.Created, body: { ...report, uploadUrl } };
-  });
+  }
+}
+
+export const handler = new CreateReport().handle;

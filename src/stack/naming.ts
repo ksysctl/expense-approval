@@ -7,6 +7,7 @@ export type ResourceType =
   | "client"
   | "dlq"
   | "login"
+  | "logs"
   | "oac"
   | "pool"
   | "queue"
