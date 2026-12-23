@@ -21,6 +21,7 @@ test("the table is keyed by pk and sk, and is deleted with the stack", () => {
 
 test("the create function may only write items to the table", () => {
   template.hasResourceProperties("AWS::Lambda::Function", {
+    FunctionName: "expense-approval-create-report",
     Runtime: "nodejs24.x",
     Environment: { Variables: { TABLE_NAME: Match.anyValue() } },
   });

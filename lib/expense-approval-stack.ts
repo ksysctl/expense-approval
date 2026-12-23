@@ -25,6 +25,7 @@ export class ExpenseApprovalStack extends Stack {
     });
 
     const createReport = new NodejsFunction(this, "CreateReport", {
+      functionName: `${NAME_PREFIX}-create-report`,
       entry: "src/handlers/create-report.ts",
       runtime: Runtime.NODEJS_24_X,
       environment: { TABLE_NAME: table.tableName },
