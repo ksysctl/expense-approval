@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Rules for coding agents in this repo. `README.md` explains how to use the app; the build order
-is in `PLAN.md` of the [aws-local](https://github.com/ksysctl/aws-local) repo.
+is in `PLAN.md` in the local `aws-local` folder. That file is not in git: never commit it.
 
 **Tradeoff:** these rules favour caution over speed. For trivial tasks, use judgment.
 
