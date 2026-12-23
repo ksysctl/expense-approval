@@ -172,9 +172,19 @@ describe("ExpenseApprovalStack", () => {
       });
     });
 
+    test("gives a manager 7 days, without a second try, and then rejects", () => {
+      expect(states.WaitForManager).toMatchObject({
+        TimeoutSeconds: 7 * 24 * 60 * 60,
+        Retry: expect.arrayContaining([{ ErrorEquals: ["States.Timeout"], MaxAttempts: 0 }]),
+        Catch: expect.arrayContaining([
+          { ErrorEquals: ["States.Timeout"], ResultPath: "$.error", Next: "RejectExpired" },
+        ]),
+      });
+    });
+
     test.each(steps)("marks the report as failed if %s fails", (_name, state) => {
       expect(state).toMatchObject({
-        Catch: [{ ErrorEquals: ["States.ALL"], ResultPath: "$.error", Next: "MarkFailed" }],
+        Catch: expect.arrayContaining([{ ErrorEquals: ["States.ALL"], ResultPath: "$.error", Next: "MarkFailed" }]),
       });
     });
   });

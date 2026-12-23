@@ -73,6 +73,8 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | Lambda               | `ea-dev-check-expense-step`                            |
 | Lambda               | `ea-dev-summarize-report-step`                         |
 | Lambda               | `ea-dev-save-result-step`                              |
+| Lambda               | `ea-dev-request-approval-step`                         |
+| Lambda               | `ea-dev-save-decision-step`                            |
 | Workflow             | `ea-dev-review-report-workflow`                        |
 | IAM role             | `ea-dev-<name>-role`, one for each Lambda and workflow |
 | HTTP API             | `ea-dev-reports-api`                                   |
@@ -126,14 +128,16 @@ date,category,description,amount
 Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty.
 The file can be up to 100 KB. One invalid line rejects the whole report.
 
-| Status            | Meaning                                                              |
-|-------------------|----------------------------------------------------------------------|
-| `AWAITING_UPLOAD` | created, without a CSV                                               |
-| `UPLOADED`        | the review is running                                                |
-| `APPROVED`        | up to $500, approved automatically; `totalCents` has the total       |
-| `PENDING`         | more than $500, so it needs a manager; `totalCents` has the total    |
-| `REJECTED`        | the CSV is invalid; `errors` lists every problem                     |
-| `FAILED`          | a workflow step broke, also after its retries; see its execution log |
+| Status            | Meaning                                                                 |
+|-------------------|-------------------------------------------------------------------------|
+| `AWAITING_UPLOAD` | created, without a CSV                                                  |
+| `UPLOADED`        | the review is running                                                   |
+| `APPROVED`        | up to $500, or a manager agreed; `totalCents` has the total             |
+| `PENDING`         | more than $500, so it waits for a manager; `totalCents` has the total   |
+| `REJECTED`        | the CSV is invalid (`errors` lists every problem), or a manager refused |
+| `FAILED`          | a workflow step broke, also after its retries; see its execution log    |
+
+A manager has 7 days to decide. After that, the workflow rejects the report.
 
 A report is reviewed once. To correct a CSV, create a new report.
 
@@ -141,10 +145,15 @@ A report is reviewed once. To correct a CSV, create a new report.
 
 One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`.
 
-| Item    | pk            | sk               |
-|---------|---------------|------------------|
-| Report  | `REPORT#<id>` | `META`           |
-| Expense | `REPORT#<id>` | `EXPENSE#<line>` |
+| Item     | pk            | sk               |
+|----------|---------------|------------------|
+| Report   | `REPORT#<id>` | `META`           |
+| Expense  | `REPORT#<id>` | `EXPENSE#<line>` |
+| Approval | `REPORT#<id>` | `APPROVAL`       |
+| History  | `REPORT#<id>` | `HISTORY#<time>` |
+
+The approval item exists only while the workflow waits for a manager. It holds the token that
+resumes the workflow, so the API never returns it. The history has who decided, when and why.
 
 The `by-status` index lists reports by `status`, oldest first.
 

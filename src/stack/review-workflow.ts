@@ -8,15 +8,17 @@ import {
   DefinitionBody,
   Errors,
   Fail,
+  IntegrationPattern,
   JsonPath,
   Map,
   StateMachine,
   TaskInput,
+  Timeout,
   type TaskStateBase,
 } from "aws-cdk-lib/aws-stepfunctions";
 import { DynamoAttributeValue, DynamoUpdateItem, LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
-import { REPORT_PK_PREFIX, REPORT_SORT_KEY, ReportStatus } from "../types";
+import { REPORT_PK_PREFIX, REPORT_SORT_KEY, ReportStatus, type Decision } from "../types";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 
@@ -28,6 +30,8 @@ export interface ReviewWorkflowProps {
 
 const AUTO_APPROVE_LIMIT_CENTS = 500_00;
 
+const DECISION_TIME_LIMIT = Duration.days(7);
+
 const RETRY = {
   errors: [Errors.ALL],
   interval: Duration.seconds(1),
@@ -35,7 +39,7 @@ const RETRY = {
   backoffRate: 2,
 };
 
-/** Checks an uploaded report and approves it if it is small. Input: `{ reportId }`. */
+/** Checks an uploaded report, and approves it if it is small or a manager agrees. Input: `{ reportId }`. */
 export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProps): StateMachine => {
   const { stage, table, uploads } = props;
   const step = (id: string, name: string, environment: Readonly<Record<string, string>> = {}) =>
@@ -56,6 +60,11 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
   const summarizeReport = step("SummarizeReport", "summarize-report");
   const saveResult = step("SaveResult", "save-result", { TABLE_NAME: table.tableName });
   table.grant(saveResult, "dynamodb:PutItem", "dynamodb:UpdateItem");
+
+  const requestApproval = step("RequestApproval", "request-approval", { TABLE_NAME: table.tableName });
+  table.grant(requestApproval, "dynamodb:PutItem");
+  const saveDecision = step("SaveDecision", "save-decision", { TABLE_NAME: table.tableName });
+  table.grant(saveDecision, "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem");
 
   const markFailed = new DynamoUpdateItem(scope, "MarkFailed", {
     table,
@@ -111,6 +120,40 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
       .addRetry(RETRY)
       .addCatch(markFailed, onFailure);
 
+  const saveDecisionAs = (id: string, decision: object): TaskStateBase =>
+    new LambdaInvoke(scope, id, {
+      lambdaFunction: saveDecision,
+      payload: TaskInput.fromObject({ reportId: JsonPath.stringAt("$.reportId"), decision }),
+      payloadResponseOnly: true,
+      resultPath: JsonPath.DISCARD,
+    })
+      .addRetry(RETRY)
+      .addCatch(markFailed, onFailure);
+
+  const expired = {
+    status: ReportStatus.Rejected,
+    by: "system",
+    at: JsonPath.stateEnteredTime,
+    comment: `no decision within ${DECISION_TIME_LIMIT.toDays()} days`,
+  } satisfies Decision;
+
+  const waitForManager = new LambdaInvoke(scope, "WaitForManager", {
+    lambdaFunction: requestApproval,
+    integrationPattern: IntegrationPattern.WAIT_FOR_TASK_TOKEN,
+    payload: TaskInput.fromObject({ reportId: JsonPath.stringAt("$.reportId"), taskToken: JsonPath.taskToken }),
+    taskTimeout: Timeout.duration(DECISION_TIME_LIMIT),
+    resultPath: "$.decision",
+  })
+    // "All errors" includes the time limit, and a retry would give the manager another week.
+    .addRetry({ errors: [Errors.TIMEOUT], maxAttempts: 0 })
+    .addRetry(RETRY)
+    .addCatch(saveDecisionAs("RejectExpired", expired), { ...onFailure, errors: [Errors.TIMEOUT] })
+    .addCatch(markFailed, onFailure);
+
+  const leaveForManager = save("LeaveForManager", ReportStatus.Pending, "$.summary")
+    .next(waitForManager)
+    .next(saveDecisionAs("ApplyDecision", JsonPath.objectAt("$.decision")));
+
   const definition = parseCsv.next(
     new Choice(scope, "IsFileReadable")
       .when(Condition.stringEquals("$.parsed.kind", "invalid"), save("RejectFile", ReportStatus.Rejected, "$.parsed"))
@@ -123,7 +166,7 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
             )
             .when(
               Condition.numberGreaterThan("$.summary.totalCents", AUTO_APPROVE_LIMIT_CENTS),
-              save("LeaveForManager", ReportStatus.Pending, "$.summary"),
+              leaveForManager,
             )
             .otherwise(save("AutoApprove", ReportStatus.Approved, "$.summary")),
         ),
