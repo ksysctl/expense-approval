@@ -19,7 +19,10 @@ const update = {
   UpdateExpression: "SET title = :title",
   ExpressionAttributeValues: { ":title": "Trip" },
 };
-const query = { KeyConditionExpression: "pk = :pk", ExpressionAttributeValues: { ":pk": key.pk } };
+const query = {
+  KeyConditionExpression: "pk = :pk",
+  ExpressionAttributeValues: { ":pk": key.pk },
+};
 
 describe("Table", () => {
   beforeEach(() => {

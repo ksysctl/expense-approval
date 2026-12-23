@@ -73,7 +73,10 @@ describe("session", () => {
       const returned = new URLSearchParams({ code: "code", state: query.get("state") ?? "" });
 
       expect(await finishSignIn(CONFIG, returned)).toBe("#/reports/42");
-      expect(readSession()).toEqual({ token, user: { name: "josé", isManager: true } });
+      expect(readSession()).toEqual({
+        token,
+        user: { name: "josé", isManager: true },
+      });
       const sent = fetchMock.mock.calls[0]?.[1]?.body;
       assert(sent instanceof URLSearchParams);
       const challenge = createHash("sha256").update(sent.get("code_verifier") ?? "").digest("base64url");

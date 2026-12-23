@@ -33,7 +33,10 @@ class ListReports extends ApiHandler<ListReportsEvent> {
 
     if (!status) throw new RequestError(HttpStatus.BadRequest, `"status" must be one of: ${STATUSES.join(", ")}`);
 
-    return { status: HttpStatus.Ok, body: { reports: await reports.listByStatus(status) } };
+    return {
+      status: HttpStatus.Ok,
+      body: { reports: await reports.listByStatus(status) },
+    };
   }
 }
 

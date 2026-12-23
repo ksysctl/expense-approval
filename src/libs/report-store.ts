@@ -142,8 +142,14 @@ export class ReportStore {
   async saveResult(id: string, status: ReportStatus, summary: ReviewSummary): Promise<void> {
     const { expenses, detail } =
       summary.kind === "valid"
-        ? { expenses: summary.expenses, detail: { name: "totalCents", value: summary.totalCents } }
-        : { expenses: [], detail: { name: "errors", value: summary.errors } };
+        ? {
+          expenses: summary.expenses,
+          detail: { name: "totalCents", value: summary.totalCents },
+        }
+        : {
+          expenses: [],
+          detail: { name: "errors", value: summary.errors },
+        };
     await this.table.transact(id, [
       {
         kind: "update",

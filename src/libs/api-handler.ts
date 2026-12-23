@@ -61,7 +61,10 @@ export abstract class ApiHandler<Event extends SignedInEvent> extends LocalHandl
 
       logger.warn("request refused", { status: err.status, reason: err.message });
 
-      return toResponse({ status: err.status, body: { error: err.message } });
+      return toResponse({
+        status: err.status,
+        body: { error: err.message },
+      });
     }
   }
 }

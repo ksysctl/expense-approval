@@ -10,7 +10,20 @@ const LONG = "x".repeat(90);
 describe("objectLines", () => {
   new RuleTester().run("object-lines", objectLines, {
     valid: [
-      { name: "a short line", code: "save({ table, item: { id, token } });" },
+      { name: "a short line", code: "save({ table, id, token });" },
+      {
+        name: "a nested object in an object with one property",
+        code: "save({ item: { id, token } });",
+      },
+      {
+        name: "a nested object in an item of an array",
+        code: "test.each([{ body: { id }, error }]);",
+      },
+      { name: "an empty object inside another", code: "save({ table, item: {} });" },
+      {
+        name: "an expanded object with a nested one",
+        code: "save({\n  table,\n  item: { id, token },\n});",
+      },
       { name: "a long line whose object has one property", code: `save({ name: "${LONG}" });` },
       { name: "a long line without an object", code: `save("${LONG}", "${LONG}");` },
       {
@@ -47,6 +60,12 @@ describe("objectLines", () => {
         name: "reports an object with a comment, without a fix that would lose it",
         code: `save({ name: "${LONG}", /* why */ id });`,
         output: null,
+        errors: 1,
+      },
+      {
+        name: "expands a short object with a nested one",
+        code: "  save({ table, item: { id, token } });",
+        output: "  save({\n    table,\n    item: { id, token },\n  });",
         errors: 1,
       },
       {

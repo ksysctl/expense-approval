@@ -60,7 +60,10 @@ class CreateReport extends ApiHandler<CreateReportEvent> {
     await reports.create(report);
     logger.info("report created", { reportId: report.id });
 
-    return { status: HttpStatus.Created, body: { ...report, uploadUrl } };
+    return {
+      status: HttpStatus.Created,
+      body: { ...report, uploadUrl },
+    };
   }
 }
 

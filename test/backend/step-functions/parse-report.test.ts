@@ -32,7 +32,10 @@ describe("parse-report handler", () => {
   });
 
   test("rejects a huge file without reading it", async () => {
-    send.mockImplementation(async () => ({ ContentLength: 100_001, Body: { transformToString } }));
+    send.mockImplementation(async () => ({
+      ContentLength: 100_001,
+      Body: { transformToString },
+    }));
 
     expect(await handler({ reportId: "42" }, CONTEXT)).toEqual({
       kind: "invalid",

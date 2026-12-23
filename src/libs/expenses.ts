@@ -121,7 +121,12 @@ export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
   ];
   const errors = rules.filter(([passed]) => !passed).map(([, error]) => `line ${row.line}: ${error}`);
 
-  return errors.length ? invalid(...errors) : { kind: "valid", expense: { ...row, amountCents } };
+  if (errors.length) return invalid(...errors);
+
+  return {
+    kind: "valid",
+    expense: { ...row, amountCents },
+  };
 };
 
 /**

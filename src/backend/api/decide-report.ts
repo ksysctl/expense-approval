@@ -90,7 +90,10 @@ class DecideReport extends ApiHandler<DecideReportEvent> {
     logger.info("decision sent to the workflow", { decision: decision.status });
 
     // The workflow saves the decision, so the report's status changes a moment after this.
-    return { status: HttpStatus.Accepted, body: { id, ...decision } };
+    return {
+      status: HttpStatus.Accepted,
+      body: { id, ...decision },
+    };
   }
 }
 

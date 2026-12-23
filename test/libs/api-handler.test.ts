@@ -19,7 +19,10 @@ describe("ApiHandler", () => {
   });
 
   test("answers with the result as JSON", async () => {
-    answer.mockResolvedValue({ status: HttpStatus.Ok, body: { id: "42" } });
+    answer.mockResolvedValue({
+      status: HttpStatus.Ok,
+      body: { id: "42" },
+    });
 
     expect(await handle(signedInAs("ana"), CONTEXT)).toEqual({
       statusCode: 200,

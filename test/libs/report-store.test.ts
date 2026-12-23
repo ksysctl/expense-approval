@@ -54,7 +54,10 @@ describe("ReportStore", () => {
   test("markUploaded accepts a report that moved on, but not one that does not exist", async () => {
     const refusal = { message: "condition failed", $metadata: {} };
     send.mockImplementation(async () => {
-      throw new ConditionalCheckFailedException({ ...refusal, Item: { status: { S: "PENDING" } } });
+      throw new ConditionalCheckFailedException({
+        ...refusal,
+        Item: { status: { S: "PENDING" } },
+      });
     });
     await expect(reports.markUploaded("42")).resolves.toBeUndefined();
     send.mockImplementation(async () => {

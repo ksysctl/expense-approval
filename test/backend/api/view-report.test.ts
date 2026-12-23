@@ -11,7 +11,10 @@ vi.hoisted(() => {
 
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
 
-const EVENT = { pathParameters: { id: "42" }, ...signedInAs("ana") };
+const EVENT = {
+  pathParameters: { id: "42" },
+  ...signedInAs("ana"),
+};
 const REPORT = { pk: "REPORT#42", sk: "META", id: "42", employee: "ana" };
 
 describe("view-report handler", () => {

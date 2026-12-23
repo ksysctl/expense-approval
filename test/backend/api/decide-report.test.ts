@@ -36,7 +36,10 @@ const storeItems = (items: StoredItems): void => {
 describe("decide-report handler", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    storeItems({ META: { id: "42", employee: "ana" }, APPROVAL: { taskToken: "token" } });
+    storeItems({
+      META: { id: "42", employee: "ana" },
+      APPROVAL: { taskToken: "token" },
+    });
     resume.mockImplementation(async () => ({}));
   });
 

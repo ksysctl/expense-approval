@@ -152,7 +152,18 @@ disabling a rule. If a rule must be disabled, do it for one line, with a comment
 - **Strict Type Safety:** No `any`, `@ts-ignore`, or non-null assertions (`!`). Validate untrusted input (API responses, `JSON.parse`, `process.env`, user payloads) once at the entry boundary. Only use `as` when `satisfies` or type guards cannot apply, and add a comment explaining why the cast is guaranteed safe at runtime.
 - **Functions & Syntax:** Use `const` arrow functions (`export const fn = (params): ReturnType => { ... }`) rather than `function` declarations. Declare explicit return types on all exported functions.
 - **Blank Lines:** Leave one before and after an `if` or any other block, and before a `return`, unless it is the first or last statement. `if` statements in a row may stay together. `npx oxlint --fix` adds them.
-- **Object Literals:** Write an object literal on one line if the whole line fits in 100 characters: `return { status: HttpStatus.Ok, body: report };`. Only on a longer line, write one property per line. An object with a comment, or with a property that takes several lines, stays expanded. The linter reports both cases and `npx oxlint --fix` fixes them; the rule is our own, in `lint/object-lines.ts`.
+- **Object Literals:** `npx oxlint --fix` applies these rules. They are our own, in `lint/object-lines.ts`:
+  - Flat, and the whole line fits in 100 characters: one line. `return { status: HttpStatus.Ok, body: report };`
+  - Several properties, and one of them is a non-empty object: one property per line, also when it is short. The inner object stays on one line if it is flat and fits:
+    ```ts
+    return {
+      status: HttpStatus.Ok,
+      body: { reports },
+    };
+    ```
+  - Line over 100 characters: one property per line.
+  - Items of an array, such as `test.each` rows: only the length limit counts.
+  - With a comment inside, or a property that takes several lines: it may stay expanded.
 - **Module Boundaries & Exports:** Organize features into module directories (e.g., `moduleX/`) with an `index.ts` barrel file that explicitly re-exports the module's public functions and types (avoid `export *`). Consumers outside the module must import from the module root (`./moduleX`), never deep-importing internal files (`./moduleX/internal`). Use named exports exclusively (no `export default`).
 - **Immutability & Async:** Use `readonly` properties and `ReadonlyArray` by default. Use `async`/`await` exclusively for promises (no `.then()` or `.catch()` chains).
 - **Single Source of Truth:** Derive types from one canonical source (`as const`, validation schemas, or `typeof`) rather than duplicating literal unions. Use exhaustive lookup tables (`satisfies Record<Key, Value>`) instead of `switch` statements.

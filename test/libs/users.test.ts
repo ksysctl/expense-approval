@@ -8,7 +8,12 @@ import { canView, readUser, requireManager } from "../../src/libs";
  * @returns {ReturnType<typeof readUser>} The user that `readUser` finds.
  */
 const readClaims = (claims: Readonly<Record<string, unknown>>): ReturnType<typeof readUser> =>
-  readUser({ requestContext: { requestId: "api-request-1", authorizer: { jwt: { claims } } } });
+  readUser({
+    requestContext: {
+      requestId: "api-request-1",
+      authorizer: { jwt: { claims } },
+    },
+  });
 
 describe("users", () => {
   describe("readUser", () => {
