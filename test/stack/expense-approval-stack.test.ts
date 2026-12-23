@@ -252,7 +252,13 @@ describe("ExpenseApprovalStack", () => {
     test("is the only site that may upload CSVs", () => {
       template.hasResourceProperties("AWS::S3::Bucket", {
         CorsConfiguration: {
-          CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })],
+          CorsRules: [
+            {
+              AllowedHeaders: ["content-type", "if-none-match"],
+              AllowedMethods: ["PUT"],
+              AllowedOrigins: [PAGE_ORIGIN],
+            },
+          ],
         },
       });
     });

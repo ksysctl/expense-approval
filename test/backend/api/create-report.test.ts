@@ -77,6 +77,21 @@ describe("create-report handler", () => {
     expect([...url.searchParams.keys()].join()).not.toContain("checksum");
   });
 
+  test("returns a link that S3 accepts only with the header that forbids replacing the CSV", async () => {
+    const result = await handler({
+      body: VALID_BODY,
+      isBase64Encoded: false,
+      ...signedInAs("ana"),
+    }, CONTEXT);
+
+    const report: unknown = JSON.parse(result.body ?? "");
+    assert(isRecord(report) && typeof report.uploadUrl === "string");
+    const { searchParams } = new URL(report.uploadUrl);
+    expect(searchParams.get("X-Amz-SignedHeaders")).toBe("host;if-none-match");
+    // In the query, S3 would ignore it.
+    expect(searchParams.has("if-none-match")).toBe(false);
+  });
+
   test("does not save the link, which is a credential", async () => {
     await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") }, CONTEXT);
     expect(send.mock.calls[0]?.[0].input).not.toHaveProperty("Item.uploadUrl");
