@@ -2,6 +2,7 @@ import { SFNClient, TaskTimedOut } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/decide-report";
+import { DECISION_STATUSES } from "../../../src/types";
 import { CONTEXT, readLogs } from "../logs";
 import { signedInAs } from "./signed-in-as";
 
@@ -37,7 +38,7 @@ describe("decide-report handler", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     storeItems({
-      META: { id: "42", employee: "ana" },
+      META: { id: "42", employee: "ana", status: "PENDING" },
       APPROVAL: { taskToken: "token" },
     });
     resume.mockImplementation(async () => ({}));
@@ -48,14 +49,14 @@ describe("decide-report handler", () => {
     resume.mockReset();
   });
 
-  test("resumes the workflow with the decision, and does not return the token", async () => {
-    const result = await handler(EVENT, CONTEXT);
+  test.each(DECISION_STATUSES)("resumes the workflow with %s, and does not return the token", async (decision) => {
+    const result = await handler({ ...EVENT, body: JSON.stringify({ decision }) }, CONTEXT);
 
     expect(result.statusCode).toBe(202);
     expect(result.body).not.toContain("token");
     expect(resume.mock.calls[0]?.[0].input).toEqual({
       taskToken: "token",
-      output: expect.stringContaining('"status":"APPROVED","by":"luis"'),
+      output: expect.stringContaining(`"status":"${decision}","by":"luis"`),
     });
   });
 
@@ -77,7 +78,19 @@ describe("decide-report handler", () => {
 
   test.each<{ readonly name: string; readonly items: StoredItems; readonly statusCode: number }>([
     { name: "an unknown report", items: {}, statusCode: 404 },
-    { name: "a report that does not wait", items: { META: { id: "42" } }, statusCode: 409 },
+    {
+      name: "a report without a token",
+      items: { META: { id: "42", status: "PENDING" } },
+      statusCode: 409,
+    },
+    ...["UPLOADED", "APPROVED", "REJECTED", "FAILED"].map((status) => ({
+      name: `a report that is ${status} and still has a token`,
+      items: {
+        META: { id: "42", status },
+        APPROVAL: { taskToken: "token" },
+      },
+      statusCode: 409,
+    })),
   ])("refuses $name with $statusCode", async ({ items, statusCode }) => {
     storeItems(items);
     expect((await handler(EVENT, CONTEXT)).statusCode).toBe(statusCode);

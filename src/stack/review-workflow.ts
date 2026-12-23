@@ -15,13 +15,25 @@ import {
   LogLevel,
   Map,
   StateMachine,
+  Succeed,
   TaskInput,
   Timeout,
   type TaskStateBase,
 } from "aws-cdk-lib/aws-stepfunctions";
-import { DynamoAttributeValue, DynamoUpdateItem, LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
+import {
+  DynamoAttributeValue,
+  DynamoDeleteItem,
+  DynamoUpdateItem,
+  LambdaInvoke,
+} from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
-import { REPORT_PK_PREFIX, REPORT_SORT_KEY, ReportStatus, type Decision } from "../types";
+import {
+  APPROVAL_SORT_KEY,
+  REPORT_PK_PREFIX,
+  REPORT_SORT_KEY,
+  ReportStatus,
+  type Decision,
+} from "../types";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 
@@ -47,6 +59,9 @@ const RETRY = {
   maxAttempts: 2,
   backoffRate: 2,
 };
+
+// How Step Functions names a refused condition. Another try would be refused too.
+const CONDITION_REFUSED = "DynamoDB.ConditionalCheckFailedException";
 
 /**
  * Checks an uploaded report, and approves it if it is small or a manager agrees. Input: `{ reportId
@@ -88,25 +103,46 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
   table.grant(saveResult, "dynamodb:PutItem", "dynamodb:UpdateItem");
 
   const requestApproval = step("RequestApproval", "request-approval", { TABLE_NAME: table.tableName });
-  table.grant(requestApproval, "dynamodb:PutItem");
+  table.grant(requestApproval, "dynamodb:PutItem", "dynamodb:UpdateItem");
   const saveDecision = step("SaveDecision", "save-decision", { TABLE_NAME: table.tableName });
   table.grant(saveDecision, "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem");
 
-  const markFailed = new DynamoUpdateItem(scope, "MarkFailed", {
+  const pk = DynamoAttributeValue.fromString(
+    JsonPath.format(`${REPORT_PK_PREFIX}{}`, JsonPath.stringAt("$.reportId")),
+  );
+  // The token resumes nothing once the workflow ends, and a failed report must not look pending.
+  const dropApproval = new DynamoDeleteItem(scope, "DropApproval", {
     table,
-    key: {
-      pk: DynamoAttributeValue.fromString(JsonPath.format(`${REPORT_PK_PREFIX}{}`, JsonPath.stringAt("$.reportId"))),
-      sk: DynamoAttributeValue.fromString(REPORT_SORT_KEY),
-    },
-    updateExpression: "SET #status = :failed",
-    expressionAttributeNames: { "#status": "status" },
-    expressionAttributeValues: { ":failed": DynamoAttributeValue.fromString(ReportStatus.Failed) },
+    key: { pk, sk: DynamoAttributeValue.fromString(APPROVAL_SORT_KEY) },
+    resultPath: JsonPath.DISCARD,
   })
     .addRetry(RETRY)
     .next(new Fail(scope, "ReviewFailed", {
       error: "ReviewFailed",
       cause: "A step failed after its retries",
     }));
+
+  const markFailed = new DynamoUpdateItem(scope, "MarkFailed", {
+    table,
+    key: { pk, sk: DynamoAttributeValue.fromString(REPORT_SORT_KEY) },
+    updateExpression: "SET #status = :failed",
+    // A step can save the outcome and still fail, if the answer gets lost. That outcome stays.
+    // "Failed" is allowed too, because the answer to this update can also get lost.
+    conditionExpression: "#status IN (:uploaded, :pending, :failed)",
+    expressionAttributeNames: { "#status": "status" },
+    expressionAttributeValues: {
+      ":uploaded": DynamoAttributeValue.fromString(ReportStatus.Uploaded),
+      ":pending": DynamoAttributeValue.fromString(ReportStatus.Pending),
+      ":failed": DynamoAttributeValue.fromString(ReportStatus.Failed),
+    },
+    resultPath: JsonPath.DISCARD,
+  })
+    .addRetry({ errors: [CONDITION_REFUSED], maxAttempts: 0 })
+    .addRetry(RETRY)
+    // Nothing to clean up: a decision is saved in one transaction with its history and without its
+    // token.
+    .addCatch(new Succeed(scope, "OutcomeAlreadySaved"), { errors: [CONDITION_REFUSED] });
+  markFailed.next(dropApproval);
 
   const onFailure = { errors: [Errors.ALL], resultPath: "$.error" };
 
@@ -211,7 +247,9 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     .addCatch(saveDecisionAs("RejectExpired", expired), { ...onFailure, errors: [Errors.TIMEOUT] })
     .addCatch(markFailed, onFailure);
 
-  const leaveForManager = save("LeaveForManager", ReportStatus.Pending)
+  // Not pending yet: WaitForManager does that together with the token, so nobody is asked for a
+  // decision that the workflow cannot take. One transaction for all has no room for 99 expenses.
+  const leaveForManager = save("LeaveForManager", ReportStatus.Uploaded)
     .next(waitForManager)
     .next(saveDecisionAs("ApplyDecision", JsonPath.objectAt("$.decision")));
 

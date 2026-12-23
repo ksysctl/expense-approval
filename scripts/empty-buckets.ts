@@ -25,4 +25,6 @@ const emptyBucket = async (Bucket: string): Promise<void> => {
   }
 };
 
-await Promise.all([StackOutput.UploadsBucket, StackOutput.WebBucket].map((name) => emptyBucket(readOutput(name))));
+// Both names are read before anything is deleted, so a missing one leaves both buckets as they are.
+const buckets = [StackOutput.UploadsBucket, StackOutput.WebBucket].map((name) => readOutput(name));
+await Promise.all(buckets.map(emptyBucket));

@@ -42,8 +42,29 @@ the first time, it asks for a new password. "New report" has an example CSV to d
 `No such file or directory: 'node'`, run `aws-local stop` and `aws-local start` from a shell
 that has `node`.
 
+`e2e` adds temporary users, and deletes only those that it created. If it reports that a user may be
+left in the user pool, check who that user is before you delete it.
+
 To use the AWS account of your current credentials instead, which can cost money, set
 `TARGET=aws`: `TARGET=aws npm run deploy`. This has not been tested yet.
+
+### Missing outputs
+
+The scripts ask CloudFormation for the names and addresses of the deployed stack, in the account and
+region of the current credentials. They never use a saved copy, so a local and an AWS deployment of
+the same stage cannot be mixed up. Files named `cdk-outputs.<stage>.json` are from older versions:
+they are not read any more, and can be deleted.
+
+If the stack or one of its outputs is missing, `npm run destroy` stops before it deletes anything:
+
+- `there is no ea-<stage>-expense-approval-stack`: it is not deployed there, or `TARGET`, `STAGE`,
+  the credentials or the region are not the ones of the deployment. Correct them and try again.
+- `has no output`: a deploy failed, or was made by an older version. Run `npm run deploy` again, and
+  then `npm run destroy`. If the deploy cannot succeed, remove the stack without emptying its buckets:
+  `npm exec -- scripts/with-target.sh cdk destroy`, with the same `STAGE` and `TARGET`. It asks first.
+  If a bucket still has files, CloudFormation keeps that bucket but deletes the rest, also the table.
+- `The specified bucket does not exist`: an earlier `destroy` stopped halfway, after its buckets were
+  deleted. Use the same command to delete what is left.
 
 ## Stages
 
@@ -154,8 +175,13 @@ Send the file to `uploadUrl` within 15 minutes. Anyone who has the link can use 
 log or share it.
 
 ```bash
-curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
+curl -X PUT -H 'if-none-match: *' --upload-file expenses.csv "$UPLOAD_URL"
 ```
+
+The `if-none-match: *` header is required. With it, S3 keeps the first file and answers `412` to
+every later upload, so the stored CSV is always the one that was reviewed. The header is part of the
+link's signature, so AWS answers `403` if it is missing. MiniStack does not check signatures: there,
+an upload without the header replaces the file.
 
 S3 then sends an event through the queue, which starts the review. A message that fails three
 times moves to the dead-letter queue, and stays there for 14 days. After fixing the cause, send
@@ -223,11 +249,15 @@ holds the expenses once: each step replaces the result of the one before it, and
 | Status            | Meaning                                                                 |
 |-------------------|-------------------------------------------------------------------------|
 | `AWAITING_UPLOAD` | created, without a CSV                                                  |
-| `UPLOADED`        | the review is running                                                   |
+| `UPLOADED`        | the review is running; it can have a total and expenses already         |
 | `APPROVED`        | up to $500, or a manager agreed; `totalCents` has the total             |
-| `PENDING`         | more than $500, so it waits for a manager; `totalCents` has the total   |
+| `PENDING`         | more than $500, and ready for a manager; `totalCents` has the total     |
 | `REJECTED`        | the CSV is invalid (`errors` lists every problem), or a manager refused |
 | `FAILED`          | a workflow step broke, also after its retries; see [Logs](#logs)        |
+
+A report becomes `PENDING` together with the token that resumes the workflow, so a manager can decide
+as soon as it is in the list. If a step breaks after the outcome was saved, the report keeps that
+outcome, and does not become `FAILED`.
 
 A manager has 7 days to decide. After that, the workflow rejects the report.
 
@@ -244,15 +274,16 @@ One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`
 | Approval | `REPORT#<id>` | `APPROVAL`       |
 | History  | `REPORT#<id>` | `HISTORY#<time>` |
 
-The approval item exists only while the workflow waits for a manager. It holds the token that
-resumes the workflow, so the API never returns it. The history has who decided, when and why.
+The approval item exists only while the workflow waits for a manager; a failed review deletes it too.
+It holds the token that resumes the workflow, so the API never returns it. The history has who
+decided, when and why.
 
 The `by-status` index lists reports by `status`, oldest first.
 
-Expenses are saved for approved and pending reports, with the amount in cents. The line is
-padded to 6 digits, which keeps the order of the file.
+Expenses are saved for reports without errors, before a large one becomes pending, with the amount in
+cents. The line is padded to 6 digits, which keeps the order of the file.
 
-The CSV of a report is stored in the uploads bucket as `<id>.csv`.
+The CSV of a report is stored in the uploads bucket as `<id>.csv`, and is never replaced.
 
 ## Logs
 

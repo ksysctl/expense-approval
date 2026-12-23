@@ -171,10 +171,21 @@ describe("ExpenseApprovalStack", () => {
       PolicyDocument: {
         Statement: [
           Match.objectLike({ Action: "dynamodb:GetItem", Effect: "Allow" }),
-          Match.objectLike({ Action: "states:SendTaskSuccess", Effect: "Allow" }),
+          // Not the workflow's ARN: AWS ignores a grant of this action on any resource but "*".
+          { Action: "states:SendTaskSuccess", Effect: "Allow", Resource: "*" },
         ],
       },
     });
+  });
+
+  test("no other role may resume the workflow", () => {
+    const policies = Object.values(template.findResources("AWS::IAM::Policy"));
+    const allowed = policies.filter(({ Properties }) =>
+      JSON.stringify(Properties.PolicyDocument).includes("states:SendTask"),
+    );
+    expect(allowed.map(({ Properties }) => Properties.Roles)).toEqual([
+      [{ Ref: expect.stringContaining("DecideReportRole") }],
+    ]);
   });
 
   describe("logs", () => {
@@ -252,7 +263,13 @@ describe("ExpenseApprovalStack", () => {
     test("is the only site that may upload CSVs", () => {
       template.hasResourceProperties("AWS::S3::Bucket", {
         CorsConfiguration: {
-          CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })],
+          CorsRules: [
+            {
+              AllowedHeaders: ["content-type", "if-none-match"],
+              AllowedMethods: ["PUT"],
+              AllowedOrigins: [PAGE_ORIGIN],
+            },
+          ],
         },
       });
     });
@@ -293,7 +310,10 @@ describe("ExpenseApprovalStack", () => {
 
   describe("review workflow", () => {
     const steps = Object.entries(states).filter(
-      ([name, state]) => name !== "MarkFailed" && isRecord(state) && ["Task", "Map"].includes(String(state.Type)),
+      ([name, state]) =>
+        !["MarkFailed", "DropApproval"].includes(name) &&
+        isRecord(state) &&
+        ["Task", "Map"].includes(String(state.Type)),
     );
 
     test("has its name", () => {
@@ -331,6 +351,60 @@ describe("ExpenseApprovalStack", () => {
           { ErrorEquals: ["States.Timeout"], ResultPath: "$.error", Next: "RejectExpired" },
         ]),
       });
+    });
+
+    test("saves an expired wait as a rejection by the system", () => {
+      expect(states.RejectExpired).toMatchObject({
+        Parameters: { decision: {
+          status: "REJECTED",
+          by: "system",
+          comment: "no decision within 7 days",
+        } },
+        End: true,
+      });
+    });
+
+    test("makes a report pending only when it has the token, not before", () => {
+      expect(states.LeaveForManager).toMatchObject({
+        Parameters: { status: "UPLOADED" },
+        Next: "WaitForManager",
+      });
+      template.hasResourceProperties("AWS::IAM::Policy", {
+        Roles: [{ Ref: Match.stringLikeRegexp("RequestApprovalRole") }],
+        PolicyDocument: {
+          Statement: [Match.objectLike({
+            Action: ["dynamodb:PutItem", "dynamodb:UpdateItem"],
+            Effect: "Allow",
+          })],
+        },
+      });
+    });
+
+    test("a failure never overwrites a saved outcome", () => {
+      const refused = ["DynamoDB.ConditionalCheckFailedException"];
+      expect(states.MarkFailed).toMatchObject({
+        Parameters: {
+          ConditionExpression: "#status IN (:uploaded, :pending, :failed)",
+          ExpressionAttributeValues: {
+            ":uploaded": { S: "UPLOADED" },
+            ":pending": { S: "PENDING" },
+            ":failed": { S: "FAILED" },
+          },
+        },
+        Retry: [{ ErrorEquals: refused, MaxAttempts: 0 }, { ErrorEquals: ["States.ALL"] }],
+        Catch: [{ ErrorEquals: refused, Next: "OutcomeAlreadySaved" }],
+      });
+      expect(states.OutcomeAlreadySaved).toMatchObject({ Type: "Succeed" });
+    });
+
+    test("a failed report loses its approval, and then the workflow fails", () => {
+      // Without a ResultPath of null, the next state would not know the report's id.
+      expect(states.MarkFailed).toMatchObject({ ResultPath: null, Next: "DropApproval" });
+      expect(states.DropApproval).toMatchObject({
+        Parameters: { Key: { sk: { S: "APPROVAL" } } },
+        Next: "ReviewFailed",
+      });
+      expect(states.ReviewFailed).toMatchObject({ Type: "Fail" });
     });
 
     test.each(steps)("marks the report as failed if %s fails", (_name, state) => {
