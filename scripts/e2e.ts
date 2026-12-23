@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { isRecord, reportKey } from "../src/libs";
+import { StackOutput } from "../src/stack";
 import { HttpStatus } from "../src/types";
 import { apiUrl, readOutput } from "./outputs";
 
@@ -21,7 +22,7 @@ console.log("ok: POST /reports created", report.id);
 const table = DynamoDBDocumentClient.from(new DynamoDBClient());
 const { Item }: { readonly Item?: Readonly<Record<string, unknown>> } = await table.send(
   new GetCommand({
-    TableName: readOutput("TableName"),
+    TableName: readOutput(StackOutput.TableName),
     Key: reportKey(report.id),
     ConsistentRead: true,
   }),

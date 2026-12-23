@@ -12,6 +12,9 @@ export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
 }
 
+export const StackOutput = { TableName: "TableName", ApiId: "ApiId", ApiUrl: "ApiUrl" } as const;
+export type StackOutput = (typeof StackOutput)[keyof typeof StackOutput];
+
 export class ExpenseApprovalStack extends Stack {
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
     super(scope, id, props);
@@ -50,8 +53,8 @@ export class ExpenseApprovalStack extends Stack {
       integration: new HttpLambdaIntegration("CreateReportIntegration", createReport),
     });
 
-    new CfnOutput(this, "TableName", { value: table.tableName });
-    new CfnOutput(this, "ApiId", { value: api.apiId });
-    new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
+    new CfnOutput(this, StackOutput.TableName, { value: table.tableName });
+    new CfnOutput(this, StackOutput.ApiId, { value: api.apiId });
+    new CfnOutput(this, StackOutput.ApiUrl, { value: api.apiEndpoint });
   }
 }

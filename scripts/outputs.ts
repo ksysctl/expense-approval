@@ -1,25 +1,21 @@
 import { readFileSync } from "node:fs";
-import { currentStage, stackName } from "../src/stack/naming";
+import { isRecord } from "../src/libs";
+import { currentStage, stackName, StackOutput } from "../src/stack";
 
-type OutputName = "TableName" | "ApiId" | "ApiUrl";
-
-/** Read one stack output saved by `npm run deploy`. */
-export function readOutput(name: OutputName): string {
+export const readOutput = (name: StackOutput): string => {
   const stage = currentStage();
   const file = `cdk-outputs.${stage}.json`;
   const outputs: unknown = JSON.parse(readFileSync(file, "utf8"));
-  const value = [stackName(stage), name].reduce<unknown>(
-    (node, key) => (typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined),
-    outputs,
-  );
+  const stackOutputs = isRecord(outputs) ? outputs[stackName(stage)] : undefined;
+  const value = isRecord(stackOutputs) ? stackOutputs[name] : undefined;
   if (typeof value !== "string") throw new Error(`${file} has no ${name}: run "npm run deploy" first`);
   return value;
-}
+};
 
 /** The amazonaws.com URL does not resolve to MiniStack, which serves the API under a path instead. */
-export function apiUrl(): string {
+export const apiUrl = (): string => {
   const localEndpoint = process.env.AWS_ENDPOINT_URL;
   return localEndpoint
-    ? `${localEndpoint}/_aws/execute-api/${readOutput("ApiId")}/$default`
-    : readOutput("ApiUrl");
-}
+    ? new URL(`/_aws/execute-api/${readOutput(StackOutput.ApiId)}/$default`, localEndpoint).href
+    : readOutput(StackOutput.ApiUrl);
+};

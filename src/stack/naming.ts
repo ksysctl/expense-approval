@@ -29,20 +29,17 @@ const DEFAULT_STAGE = "dev";
 // https://regex101.com/?flavor=javascript&regex=%5E%5Ba-z%5D%5Ba-z0-9%5D%7B0%2C9%7D%24&flags=gm&testString=dev%0Apr42%0ADev%0Amy-stage%0A42
 const STAGE_PATTERN = /^[a-z][a-z0-9]{0,9}$/;
 
-/** The stage to deploy, from the STAGE environment variable. */
-export function currentStage(): string {
+export const currentStage = (): string => {
   const stage = process.env.STAGE || DEFAULT_STAGE;
   if (!STAGE_PATTERN.test(stage)) {
     throw new Error(`STAGE "${stage}" must be 1 to 10 lowercase letters or digits, starting with a letter`);
   }
   return stage;
-}
+};
 
 /** The only place that builds names: <prefix>-<stage>-<name>-<type>. */
-export function resourceName({ stage, name, type }: ResourceId): string {
-  return [PREFIX, stage, name, type].join("-");
-}
+export const resourceName = ({ stage, name, type }: ResourceId): string =>
+  [PREFIX, stage, name, type].join("-");
 
-export function stackName(stage: string): string {
-  return resourceName({ stage, name: "expense-approval", type: "stack" });
-}
+export const stackName = (stage: string): string =>
+  resourceName({ stage, name: "expense-approval", type: "stack" });
