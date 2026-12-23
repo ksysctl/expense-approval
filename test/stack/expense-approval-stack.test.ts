@@ -35,6 +35,32 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  describe("uploads queue", () => {
+    test("moves a message to the dead-letter queue after three attempts", () => {
+      template.hasResourceProperties("AWS::SQS::Queue", { QueueName: "ea-test-uploads-dlq" });
+      template.hasResourceProperties("AWS::SQS::Queue", {
+        QueueName: "ea-test-uploads-queue",
+        RedrivePolicy: {
+          deadLetterTargetArn: { "Fn::GetAtt": [Match.stringLikeRegexp("UploadsDlq"), "Arn"] },
+          maxReceiveCount: 3,
+        },
+      });
+    });
+
+    test("receives an event for every new object in the bucket", () => {
+      template.hasResourceProperties("Custom::S3BucketNotifications", {
+        NotificationConfiguration: {
+          QueueConfigurations: [
+            {
+              Events: ["s3:ObjectCreated:*"],
+              QueueArn: { "Fn::GetAtt": [Match.stringLikeRegexp("UploadsQueue"), "Arn"] },
+            },
+          ],
+        },
+      });
+    });
+  });
+
   describe("create-report Lambda", () => {
     test("may only write items to the table", () => {
       template.hasResourceProperties("AWS::Lambda::Function", {

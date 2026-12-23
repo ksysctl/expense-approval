@@ -63,6 +63,8 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | IAM role             | `ea-dev-create-report-role`       |
 | HTTP API             | `ea-dev-reports-api`              |
 | S3 bucket            | `ea-dev-uploads-<account>-bucket` |
+| SQS queue            | `ea-dev-uploads-queue`            |
+| Dead-letter queue    | `ea-dev-uploads-dlq`              |
 
 Bucket names are shared by all AWS accounts, so the bucket's name includes the account ID.
 Helpers that CDK adds, such as the one that sets up S3 notifications, keep generated names.

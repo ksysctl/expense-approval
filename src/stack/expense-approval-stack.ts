@@ -1,11 +1,13 @@
-import { CfnOutput, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
 import { ManagedPolicy, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
-import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { BlockPublicAccess, Bucket, BucketEncryption, EventType } from "aws-cdk-lib/aws-s3";
+import { SqsDestination } from "aws-cdk-lib/aws-s3-notifications";
+import { Queue } from "aws-cdk-lib/aws-sqs";
 import type { Construct } from "constructs";
 import { resourceName } from "./naming";
 
@@ -20,6 +22,13 @@ export const StackOutput = {
   ApiUrl: "ApiUrl",
 } as const;
 export type StackOutput = (typeof StackOutput)[keyof typeof StackOutput];
+
+const MARK_UPLOADED_TIMEOUT = Duration.seconds(10);
+// AWS recommends six times the consumer's timeout, so a message is not delivered again
+// while a slow or throttled consumer still works on it.
+const VISIBILITY_TIMEOUT = Duration.seconds(6 * MARK_UPLOADED_TIMEOUT.toSeconds());
+const MAX_RECEIVE_COUNT = 3;
+const DLQ_RETENTION = Duration.days(14);
 
 export class ExpenseApprovalStack extends Stack {
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
@@ -44,6 +53,21 @@ export class ExpenseApprovalStack extends Stack {
       // Practice data only, like the table. `npm run destroy` empties the bucket first.
       removalPolicy: RemovalPolicy.DESTROY,
     });
+
+    const uploadsQueue = new Queue(this, "UploadsQueue", {
+      queueName: resourceName({ stage, name: "uploads", type: "queue" }),
+      visibilityTimeout: VISIBILITY_TIMEOUT,
+      enforceSSL: true,
+      deadLetterQueue: {
+        queue: new Queue(this, "UploadsDlq", {
+          queueName: resourceName({ stage, name: "uploads", type: "dlq" }),
+          retentionPeriod: DLQ_RETENTION,
+          enforceSSL: true,
+        }),
+        maxReceiveCount: MAX_RECEIVE_COUNT,
+      },
+    });
+    uploads.addEventNotification(EventType.OBJECT_CREATED, new SqsDestination(uploadsQueue));
 
     const createReport = new NodejsFunction(this, "CreateReport", {
       functionName: resourceName({ stage: props.stage, name: "create-report", type: "post" }),
