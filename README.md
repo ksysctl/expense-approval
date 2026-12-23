@@ -61,6 +61,7 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | DynamoDB table       | `ea-dev-reports-table`          |
 | Lambda               | `ea-dev-create-report-post`     |
 | IAM role             | `ea-dev-create-report-role`     |
+| HTTP API             | `ea-dev-reports-api`            |
 
 Fixed names have two limits:
 

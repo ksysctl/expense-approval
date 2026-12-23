@@ -41,7 +41,9 @@ export class ExpenseApprovalStack extends Stack {
     });
     table.grant(createReport, "dynamodb:PutItem");
 
-    const api = new HttpApi(this, "ReportsApi");
+    const api = new HttpApi(this, "ReportsApi", {
+      apiName: resourceName({ stage: props.stage, name: "reports", type: "api" }),
+    });
     api.addRoutes({
       path: "/reports",
       methods: [HttpMethod.POST],

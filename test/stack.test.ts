@@ -39,7 +39,8 @@ test("the create function's role is named, and may write logs", () => {
   });
 });
 
-test("the API has exactly the expected routes", () => {
+test("the API has its name and exactly the expected routes", () => {
+  template.hasResourceProperties("AWS::ApiGatewayV2::Api", { Name: "ea-test-reports-api" });
   const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route"));
   expect(routes.map((route) => route.Properties.RouteKey)).toEqual(["POST /reports"]);
 });
