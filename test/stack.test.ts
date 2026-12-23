@@ -9,6 +9,7 @@ test("the table is keyed by pk and sk, and is deleted with the stack", () => {
   template.hasResource("AWS::DynamoDB::Table", {
     DeletionPolicy: "Delete",
     Properties: {
+      TableName: "expense-approval-reports",
       BillingMode: "PAY_PER_REQUEST",
       KeySchema: [
         { AttributeName: "pk", KeyType: "HASH" },

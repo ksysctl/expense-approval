@@ -8,11 +8,15 @@ import type { Construct } from "constructs";
 
 export const STACK_NAME = "ExpenseApproval";
 
+/** Fixed names are easy to find, but allow only one copy of the stack per account and region. */
+const NAME_PREFIX = "expense-approval";
+
 export class ExpenseApprovalStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
 
     const table = new Table(this, "ReportsTable", {
+      tableName: `${NAME_PREFIX}-reports`,
       partitionKey: { name: "pk", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,

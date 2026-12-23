@@ -28,6 +28,15 @@ To use the AWS account of your current credentials instead, which can cost money
 `TARGET=aws`: `TARGET=aws npm run deploy`. The API has no authentication yet, so on real AWS
 anyone with the URL can call it.
 
+## Names
+
+Resources have fixed names that start with `expense-approval-`, so they are easy to find.
+This means:
+
+- Only one copy of the stack fits in an account and region.
+- A change that makes CloudFormation replace a named resource, such as new table keys, can
+  fail. Run `npm run destroy` first, or change the name. Both lose the table's data.
+
 ## API
 
 ### POST /reports
@@ -42,7 +51,7 @@ curl -X POST "$API/reports" -H 'content-type: application/json' \
 
 ## Data
 
-One DynamoDB table. All items of a report share `pk`.
+One DynamoDB table, `expense-approval-reports`. All items of a report share `pk`.
 
 | Item   | pk            | sk     |
 |--------|---------------|--------|
