@@ -17,6 +17,10 @@ const readStates = (): Readonly<Record<string, unknown>> => {
 
 const states = readStates();
 
+const PAGE_ORIGIN = {
+  "Fn::Join": ["", ["https://", { "Fn::GetAtt": [Match.stringLikeRegexp("WebDistribution"), "DomainName"] }]],
+};
+
 const ROUTES = ["POST /reports", "GET /reports", "GET /reports/{id}", "POST /reports/{id}/decision"] as const;
 
 describe("ExpenseApprovalStack", () => {
@@ -199,6 +203,12 @@ describe("ExpenseApprovalStack", () => {
         DistributionConfig: { Aliases: ["ea-test-expenses-web.localhost"] },
       });
       local.hasOutput("PageUrl", { Value: "http://ea-test-expenses-web.localhost:4566" });
+    });
+
+    test("is the only site that may upload CSVs", () => {
+      template.hasResourceProperties("AWS::S3::Bucket", {
+        CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })] },
+      });
     });
   });
 
