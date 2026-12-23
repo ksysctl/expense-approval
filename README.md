@@ -146,7 +146,7 @@ curl -X POST "$API/reports" -H "authorization: Bearer $TOKEN" \
 
 `201` returns the report: `id`, `employee`, `title`, `status` (`AWAITING_UPLOAD`), `createdAt`
 and `uploadUrl`. `employee` is the username of the token. `400` returns `{"error": "..."}` when
-the title is missing or blank.
+the title is missing, blank or longer than 200 characters.
 
 ### Upload the CSV
 
@@ -182,7 +182,8 @@ curl -X POST "$API/reports/$ID/decision" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"decision":"APPROVED","comment":"ok"}'
 ```
 
-For managers, but not for their own reports. `decision` is `APPROVED` or `REJECTED`, and `comment` is optional. `202` means that the decision
+For managers, but not for their own reports. `decision` is `APPROVED` or `REJECTED`, and `comment` is optional, with up to
+1000 characters. `202` means that the decision
 was accepted; the status changes a moment later. `409` means that the report does not wait for a
 decision, for example because another manager was faster. The history shows the username of the token.
 
@@ -211,8 +212,13 @@ date,category,description,amount
 2026-12-02,hotel,"Lima, 2 nights",474.50
 ```
 
-Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty.
-The file can be up to 100 KB. One invalid line rejects the whole report.
+Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty
+or blank. The file can be up to 100 KB, and its expenses up to 200,000 bytes as JSON. A file with
+many control characters or bytes that are not UTF-8 can reach the second limit first: each
+takes 1 byte in the file, and up to 6 in JSON. One invalid line rejects the whole report.
+
+The second limit exists because Step Functions allows 256 KiB for the state of a workflow. The state
+holds the expenses once: each step replaces the result of the one before it, and saving drops it.
 
 | Status            | Meaning                                                                 |
 |-------------------|-------------------------------------------------------------------------|

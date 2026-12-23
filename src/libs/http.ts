@@ -58,18 +58,22 @@ export const readJsonBody = ({
 };
 
 /**
- * Reads a trimmed text field, and throws a 400 if it is missing or blank.
+ * Reads a trimmed text field, and throws a 400 if it is missing, blank or too long.
  *
  * @param {JsonObject} source - The object to read from.
  * @param {string} field - The field's name, also used in the error.
+ * @param {number} maxLength - The most characters that the trimmed text may have.
  * @returns {string} The text without spaces around it.
- * @throws {RequestError} A 400 if the field is not text, or is blank.
+ * @throws {RequestError} A 400 if the field is not text, is blank, or is too long.
  */
-export const requireText = (source: JsonObject, field: string): string => {
+export const requireText = (source: JsonObject, field: string, maxLength: number): string => {
   const value = source[field];
   const text = typeof value === "string" ? value.trim() : "";
 
   if (!text) throw new RequestError(HttpStatus.BadRequest, `"${field}" must be a non-empty string`);
+  if (text.length > maxLength) {
+    throw new RequestError(HttpStatus.BadRequest, `"${field}" must have at most ${maxLength} characters`);
+  }
 
   return text;
 };

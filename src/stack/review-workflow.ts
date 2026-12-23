@@ -37,6 +37,10 @@ const AUTO_APPROVE_LIMIT_CENTS = 500_00;
 
 const DECISION_TIME_LIMIT = Duration.days(7);
 
+// Every step replaces the result of the one before it. Step Functions fails an execution whose state
+// is over 256 KiB, and a second copy of the expenses could reach that.
+const REVIEW_PATH = "$.review";
+
 const RETRY = {
   errors: [Errors.ALL],
   interval: Duration.seconds(1),
@@ -109,18 +113,18 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
   const parseCsv = new LambdaInvoke(scope, "ParseCsv", {
     lambdaFunction: parseReport,
     payloadResponseOnly: true,
-    resultPath: "$.parsed",
+    resultPath: REVIEW_PATH,
   })
     .addRetry(RETRY)
     .addCatch(markFailed, onFailure);
 
   const checkExpenses = new Map(scope, "CheckExpenses", {
-    itemsPath: "$.parsed.rows",
+    itemsPath: `${REVIEW_PATH}.rows`,
     itemSelector: {
       reportId: JsonPath.stringAt("$.reportId"),
       row: JsonPath.objectAt("$$.Map.Item.Value"),
     },
-    resultPath: "$.checks",
+    resultPath: REVIEW_PATH,
   })
     .itemProcessor(
       new LambdaInvoke(scope, "CheckOneExpense", {
@@ -136,33 +140,33 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     lambdaFunction: summarizeReport,
     payload: TaskInput.fromObject({
       reportId: JsonPath.stringAt("$.reportId"),
-      checks: JsonPath.objectAt("$.checks"),
+      checks: JsonPath.objectAt(REVIEW_PATH),
     }),
     payloadResponseOnly: true,
-    resultPath: "$.summary",
+    resultPath: REVIEW_PATH,
   })
     .addRetry(RETRY)
     .addCatch(markFailed, onFailure);
 
   /**
-   * A state that saves the outcome of the automatic checks. A state has one successor, so each
-   * branch needs its own.
+   * A state that saves the outcome of the automatic checks, and then drops it from the workflow's
+   * state. A state has one successor, so each branch needs its own.
    *
    * @param {string} id - The state's name in the workflow.
    * @param {ReportStatus} status - The status that the report gets.
-   * @param {string} summaryPath - Where the state's input has the result of the checks.
    * @returns {TaskStateBase} The state, with retries and failure handling.
    */
-  const save = (id: string, status: ReportStatus, summaryPath: string): TaskStateBase =>
+  const save = (id: string, status: ReportStatus): TaskStateBase =>
     new LambdaInvoke(scope, id, {
       lambdaFunction: saveResult,
       payload: TaskInput.fromObject({
         reportId: JsonPath.stringAt("$.reportId"),
         status,
-        summary: JsonPath.objectAt(summaryPath),
+        summary: JsonPath.objectAt(REVIEW_PATH),
       }),
       payloadResponseOnly: true,
-      resultPath: JsonPath.DISCARD,
+      // The step returns nothing, so this replaces the expenses with null.
+      resultPath: REVIEW_PATH,
     })
       .addRetry(RETRY)
       .addCatch(markFailed, onFailure);
@@ -207,25 +211,25 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     .addCatch(saveDecisionAs("RejectExpired", expired), { ...onFailure, errors: [Errors.TIMEOUT] })
     .addCatch(markFailed, onFailure);
 
-  const leaveForManager = save("LeaveForManager", ReportStatus.Pending, "$.summary")
+  const leaveForManager = save("LeaveForManager", ReportStatus.Pending)
     .next(waitForManager)
     .next(saveDecisionAs("ApplyDecision", JsonPath.objectAt("$.decision")));
 
   const definition = parseCsv.next(
     new Choice(scope, "IsFileReadable")
-      .when(Condition.stringEquals("$.parsed.kind", "invalid"), save("RejectFile", ReportStatus.Rejected, "$.parsed"))
+      .when(Condition.stringEquals(`${REVIEW_PATH}.kind`, "invalid"), save("RejectFile", ReportStatus.Rejected))
       .otherwise(
         checkExpenses.next(summarize).next(
           new Choice(scope, "NeedsManager")
             .when(
-              Condition.stringEquals("$.summary.kind", "invalid"),
-              save("RejectExpenses", ReportStatus.Rejected, "$.summary"),
+              Condition.stringEquals(`${REVIEW_PATH}.kind`, "invalid"),
+              save("RejectExpenses", ReportStatus.Rejected),
             )
             .when(
-              Condition.numberGreaterThan("$.summary.totalCents", AUTO_APPROVE_LIMIT_CENTS),
+              Condition.numberGreaterThan(`${REVIEW_PATH}.totalCents`, AUTO_APPROVE_LIMIT_CENTS),
               leaveForManager,
             )
-            .otherwise(save("AutoApprove", ReportStatus.Approved, "$.summary")),
+            .otherwise(save("AutoApprove", ReportStatus.Approved)),
         ),
       ),
   );

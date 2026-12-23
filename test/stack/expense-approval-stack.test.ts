@@ -305,10 +305,22 @@ describe("ExpenseApprovalStack", () => {
     test("leaves only reports over $500 for a manager", () => {
       expect(states.NeedsManager).toMatchObject({
         Choices: expect.arrayContaining([
-          { Variable: "$.summary.totalCents", NumericGreaterThan: 50_000, Next: "LeaveForManager" },
+          { Variable: "$.review.totalCents", NumericGreaterThan: 50_000, Next: "LeaveForManager" },
         ]),
         Default: "AutoApprove",
       });
+    });
+
+    test.each([
+      "ParseCsv",
+      "CheckExpenses",
+      "Summarize",
+      "RejectFile",
+      "RejectExpenses",
+      "AutoApprove",
+      "LeaveForManager",
+    ])("%s replaces the result before it, so the state never holds two copies", (name) => {
+      expect(states[name]).toMatchObject({ ResultPath: "$.review" });
     });
 
     test("gives a manager 7 days, without a second try, and then rejects", () => {

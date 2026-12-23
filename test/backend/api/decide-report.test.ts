@@ -92,6 +92,12 @@ describe("decide-report handler", () => {
     expect(resume).not.toHaveBeenCalled();
   });
 
+  test("refuses a comment that is too long with 400, before it resumes the workflow", async () => {
+    const body = JSON.stringify({ decision: "APPROVED", comment: "a".repeat(1001) });
+    expect((await handler({ ...EVENT, body }, CONTEXT)).statusCode).toBe(400);
+    expect(resume).not.toHaveBeenCalled();
+  });
+
   test("refuses with 409 when another decision came first", async () => {
     resume.mockImplementation(async () => {
       throw new TaskTimedOut({ message: "closed", $metadata: {} });

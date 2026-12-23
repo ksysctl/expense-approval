@@ -140,6 +140,27 @@ const reviews = [
     },
     expenses: 0,
   },
+  {
+    title: "99 expenses in almost 100 KB, with accents and escaped characters",
+    lines: Array.from({ length: 99 }, () => `2026-12-02,hotel,"Lima ${'é\u0001""a\n'.repeat(130)}",10`),
+    status: ReportStatus.Pending,
+    result: { totalCents: 990_00 },
+    expenses: 99,
+  },
+  {
+    title: "One very long description",
+    lines: [`2026-12-02,hotel,${"a".repeat(99_000)},501`],
+    status: ReportStatus.Pending,
+    result: { totalCents: 501_00 },
+    expenses: 1,
+  },
+  {
+    title: "99 lines with every problem",
+    lines: Array.from({ length: 99 }, () => '" "," "," "," "'),
+    status: ReportStatus.Rejected,
+    result: {},
+    expenses: 0,
+  },
 ] as const;
 
 /**
@@ -242,6 +263,9 @@ const checkDecision = async (
   const id = await createLargeReport(employee, `A manager decides: ${decision}`);
   assert(await isListedAsPending(manager, id), "the report is not in the list");
 
+  const tooLong = { decision, comment: "a".repeat(1001) };
+  const { status: tooLongStatus } = await post(manager, `/reports/${id}/decision`, tooLong);
+  assert.equal(tooLongStatus, HttpStatus.BadRequest, "a comment that is too long must be refused");
   await decide(manager, id, { decision, manager: "somebody-else", comment: "checked" });
   const { status: secondStatus } = await post(manager, `/reports/${id}/decision`, { decision });
   assert.equal(secondStatus, HttpStatus.Conflict, "a second decision must be refused");
@@ -359,6 +383,10 @@ const checkBadRequests = async (employee: TestUser): Promise<void> => {
   const { status: untitledStatus } = await post(employee, "/reports", {});
   assert.equal(untitledStatus, HttpStatus.BadRequest);
   console.log("ok: a report without a title is refused");
+
+  const { status: longTitleStatus } = await post(employee, "/reports", { title: "a".repeat(201) });
+  assert.equal(longTitleStatus, HttpStatus.BadRequest);
+  console.log("ok: a report with a title that is too long is refused");
 };
 
 /**
