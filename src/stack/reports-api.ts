@@ -1,5 +1,5 @@
 import type { ITable } from "aws-cdk-lib/aws-dynamodb";
-import { HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -14,6 +14,7 @@ export interface ReportsApiProps {
   readonly table: ITable;
   readonly uploads: IBucket;
   readonly workflow: StateMachine;
+  readonly pageOrigin: string;
 }
 
 const METHODS = { get: HttpMethod.GET, post: HttpMethod.POST } as const;
@@ -27,9 +28,14 @@ interface Endpoint {
 }
 
 export const createReportsApi = (scope: Construct, props: ReportsApiProps): HttpApi => {
-  const { stage, table, uploads, workflow } = props;
+  const { stage, table, uploads, workflow, pageOrigin } = props;
   const api = new HttpApi(scope, "ReportsApi", {
     apiName: resourceName({ stage, name: "reports", type: "api" }),
+    corsPreflight: {
+      allowOrigins: [pageOrigin],
+      allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
+      allowHeaders: ["content-type"],
+    },
   });
 
   const addEndpoint = ({ id, name, type, path, environment }: Endpoint): NodejsFunction => {

@@ -97,7 +97,7 @@ export class ExpenseApprovalStack extends Stack {
     workflow.grantStartExecution(startReview);
     startReview.addEventSource(new SqsEventSource(uploadsQueue, { reportBatchItemFailures: true }));
 
-    const api = createReportsApi(this, { stage, table, uploads, workflow });
+    const api = createReportsApi(this, { stage, table, uploads, workflow, pageOrigin: page.origin });
 
     new CfnOutput(this, StackOutput.TableName, { value: table.tableName });
     new CfnOutput(this, StackOutput.UploadsBucket, { value: uploads.bucketName });

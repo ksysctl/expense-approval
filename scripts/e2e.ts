@@ -143,7 +143,39 @@ const checkDecision = async (decision: Decision["status"]): Promise<void> => {
   console.log(`ok: a manager decides -> ${decision}`);
 };
 
-await Promise.all([...reviews.map(checkReview), ...DECISION_STATUSES.map(checkDecision)]);
+const checkPage = async (): Promise<void> => {
+  const pageUrl = readOutput(StackOutput.PageUrl);
+  const files = await Promise.all(["/", "/main.js", "/style.css"].map((path) => fetch(`${pageUrl}${path}`)));
+  files.forEach(({ url, ok }) => assert(ok, `${url} is not served`));
+
+  const { uploadUrl } = await createReport("Page");
+  const preflights = await Promise.all(
+    [
+      { url: `${apiUrl()}/reports`, method: "POST" },
+      { url: uploadUrl, method: "PUT" },
+    ].map(({ url, method }) =>
+      fetch(url, {
+        method: "OPTIONS",
+        headers: {
+          origin: pageUrl,
+          "access-control-request-method": method,
+          "access-control-request-headers": "content-type",
+        },
+      }),
+    ),
+  );
+  // MiniStack allows every site to upload, whatever the bucket's rule says. AWS follows the rule.
+  preflights.forEach(({ headers }) =>
+    assert([pageUrl, "*"].includes(String(headers.get("access-control-allow-origin"))), "CORS refuses the page"),
+  );
+  console.log("ok: the page is served, and may call the API and upload");
+};
+
+await Promise.all([
+  checkPage(),
+  ...reviews.map(checkReview),
+  ...DECISION_STATUSES.map(checkDecision),
+]);
 
 const { status: missingStatus } = await fetch(`${apiUrl()}/reports/no-such-report`);
 assert.equal(missingStatus, HttpStatus.NotFound);

@@ -210,6 +210,12 @@ describe("ExpenseApprovalStack", () => {
         CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })] },
       });
     });
+
+    test("is the only site that may call the API", () => {
+      template.hasResourceProperties("AWS::ApiGatewayV2::Api", {
+        CorsConfiguration: Match.objectLike({ AllowOrigins: [PAGE_ORIGIN] }),
+      });
+    });
   });
 
   describe("review workflow", () => {
