@@ -1,2 +1,9 @@
-export const HttpStatus = { Created: 201, BadRequest: 400 } as const;
+export const HttpStatus = {
+  Ok: 200,
+  Created: 201,
+  Accepted: 202,
+  BadRequest: 400,
+  NotFound: 404,
+  Conflict: 409,
+} as const;
 export type HttpStatus = (typeof HttpStatus)[keyof typeof HttpStatus];

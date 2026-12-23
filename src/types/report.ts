@@ -13,6 +13,9 @@ export type ReportStatus = (typeof ReportStatus)[keyof typeof ReportStatus];
 export const REPORT_PK_PREFIX = "REPORT#";
 export const REPORT_SORT_KEY = "META";
 export const EXPENSE_SK_PREFIX = "EXPENSE#";
+export const HISTORY_SK_PREFIX = "HISTORY#";
+export const APPROVAL_SORT_KEY = "APPROVAL";
+export const STATUS_INDEX = "by-status";
 
 export interface NewReport {
   readonly employee: string;

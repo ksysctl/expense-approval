@@ -1,0 +1,44 @@
+import { createHash } from "node:crypto";
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { approvalKey, historyKey, reportKey, requireEnv } from "../../libs";
+import { ReportStatus, type Decision } from "../../types";
+
+export interface SaveDecisionInput {
+  readonly reportId: string;
+  readonly decision: Decision;
+}
+
+// Read at startup, so a badly configured function fails before it takes a report.
+const TABLE_NAME = requireEnv("TABLE_NAME");
+
+const MAX_TOKEN_LENGTH = 36;
+
+const client = DynamoDBDocumentClient.from(new DynamoDBClient());
+
+/** Differs from the token of save-result, or DynamoDB would refuse a decision made within 10 minutes. */
+const requestToken = (reportId: string): string =>
+  createHash("sha256").update(`decision:${reportId}`).digest("hex").slice(0, MAX_TOKEN_LENGTH);
+
+export const handler = async ({ reportId, decision }: SaveDecisionInput): Promise<void> => {
+  await client.send(
+    new TransactWriteCommand({
+      // Makes a retry succeed when the first attempt was saved but its answer got lost.
+      ClientRequestToken: requestToken(reportId),
+      TransactItems: [
+        {
+          Update: {
+            TableName: TABLE_NAME,
+            Key: reportKey(reportId),
+            UpdateExpression: "SET #status = :status",
+            ConditionExpression: "#status = :pending",
+            ExpressionAttributeNames: { "#status": "status" },
+            ExpressionAttributeValues: { ":status": decision.status, ":pending": ReportStatus.Pending },
+          },
+        },
+        { Put: { TableName: TABLE_NAME, Item: { ...historyKey(reportId, decision.at), ...decision } } },
+        { Delete: { TableName: TABLE_NAME, Key: approvalKey(reportId) } },
+      ],
+    }),
+  );
+};

@@ -1,49 +1,60 @@
 import {
+  APPROVAL_SORT_KEY,
   EXPENSE_SK_PREFIX,
+  HISTORY_SK_PREFIX,
   REPORT_PK_PREFIX,
   REPORT_SORT_KEY,
   type NewReport,
   type Report,
   type ReportItem,
 } from "../types";
-import { isRecord } from "./guards";
+import { requireText, type JsonObject } from "./http";
 
-export class InvalidReportError extends Error {
-  override readonly name = "InvalidReportError";
+export interface ItemKey {
+  readonly pk: ReportItem["pk"];
+  readonly sk: string;
 }
 
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch (err) {
-    throw new InvalidReportError("body must be valid JSON", { cause: err });
-  }
-};
+const LINE_DIGITS = 6;
 
-const requireText = (source: Readonly<Record<string, unknown>>, field: keyof NewReport): string => {
-  const value = source[field];
-  const text = typeof value === "string" ? value.trim() : "";
-  if (!text) throw new InvalidReportError(`"${field}" must be a non-empty string`);
-  return text;
-};
-
-export const parseNewReport = (body: string | undefined): NewReport => {
-  const parsed = parseJson(body ?? "");
-  if (!isRecord(parsed)) throw new InvalidReportError("body must be a JSON object");
-  return { employee: requireText(parsed, "employee"), title: requireText(parsed, "title") };
-};
+export const parseNewReport = (body: JsonObject): NewReport => ({
+  employee: requireText(body, "employee"),
+  title: requireText(body, "title"),
+});
 
 export const reportKey = (id: string): Pick<ReportItem, "pk" | "sk"> => ({
   pk: `${REPORT_PK_PREFIX}${id}`,
   sk: REPORT_SORT_KEY,
 });
 
-const LINE_DIGITS = 6;
-
 /** Padded, so DynamoDB returns the expenses in the order of the file. */
-export const expenseKey = (reportId: string, line: number): { readonly pk: string; readonly sk: string } => ({
+export const expenseKey = (reportId: string, line: number): ItemKey => ({
   pk: reportKey(reportId).pk,
   sk: `${EXPENSE_SK_PREFIX}${String(line).padStart(LINE_DIGITS, "0")}`,
 });
 
+/** The item exists only while the report waits for a manager. */
+export const approvalKey = (reportId: string): ItemKey => ({ pk: reportKey(reportId).pk, sk: APPROVAL_SORT_KEY });
+
+export const historyKey = (reportId: string, at: string): ItemKey => ({
+  pk: reportKey(reportId).pk,
+  sk: `${HISTORY_SK_PREFIX}${at}`,
+});
+
 export const toReportItem = (report: Report): ReportItem => ({ ...reportKey(report.id), ...report });
+
+export const withoutKeys = ({ pk: _pk, sk: _sk, ...item }: JsonObject): JsonObject => item;
+
+/** Only known items: the approval item holds a token that must not leave the backend. */
+export const toReportView = (items: readonly JsonObject[]): JsonObject | undefined => {
+  const report = items.find(({ sk }) => sk === REPORT_SORT_KEY);
+  const withPrefix = (prefix: string): readonly JsonObject[] =>
+    items.filter(({ sk }) => String(sk).startsWith(prefix)).map(withoutKeys);
+  return (
+    report && {
+      ...withoutKeys(report),
+      expenses: withPrefix(EXPENSE_SK_PREFIX),
+      history: withPrefix(HISTORY_SK_PREFIX),
+    }
+  );
+};
