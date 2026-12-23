@@ -193,8 +193,23 @@ npm run redrive
 
 ### GET /reports?status=PENDING
 
-For managers. `200` returns `{"reports": [...]}`: up to 100 reports with that status, oldest first. `status` is
-required, and can be any status from the table below.
+For managers. `status` is required, and can be any status from the table below. `200` returns one
+page of the reports with that status, oldest first:
+
+```json
+{ "reports": [], "nextCursor": "eyJzdGF0dXMi..." }
+```
+
+A page has up to 100 reports. It can have fewer, or none, and still not be the last one: only a
+missing `nextCursor` means that there are no more. To get the next page, send the cursor back with
+the same status:
+
+```bash
+curl "$API/reports?status=PENDING&cursor=$NEXT_CURSOR" -H "authorization: Bearer $TOKEN"
+```
+
+`400` means that the status is unknown, or that the cursor is broken or belongs to another status. The
+list follows a change of status with a short delay, usually less than a second.
 
 ### GET /reports/{id}
 
@@ -218,6 +233,9 @@ decision, for example because another manager was faster. The history shows the 
 Plain TypeScript, HTML and CSS in `src/web/`. `npm run deploy` bundles it with the addresses of
 the API and the sign-in page,
 and uploads it to a private bucket that only CloudFront can read.
+
+"Approvals" shows one page of pending reports, with links to the first and the next page. The browser's
+back button returns to the page before.
 
 The page calls the API directly, so the API and the uploads bucket allow requests from the page's
 address (CORS). This does not protect them: CORS only binds browsers.

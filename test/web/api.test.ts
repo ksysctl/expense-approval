@@ -84,9 +84,19 @@ describe("reports client", () => {
     expect(await client.view("42")).toEqual(view);
   });
 
-  test("listPending returns the reports", async () => {
-    answer({ reports: [SUMMARY] });
-    expect(await client.listPending()).toEqual([SUMMARY]);
+  test("listPending returns a page, and asks for the next one with its cursor", async () => {
+    answer({ reports: [SUMMARY], nextCursor: "a&b" });
+    expect(await client.listPending()).toEqual({ reports: [SUMMARY], nextCursor: "a&b" });
+    expect(fetchMock).toHaveBeenLastCalledWith("https://api/reports?status=PENDING", expect.anything());
+
+    answer({ reports: [] });
+    expect(await client.listPending("a&b")).toEqual({ reports: [] });
+    expect(fetchMock).toHaveBeenLastCalledWith("https://api/reports?status=PENDING&cursor=a%26b", expect.anything());
+  });
+
+  test("listPending refuses a cursor that is not text", async () => {
+    answer({ reports: [], nextCursor: 5 });
+    await expect(client.listPending()).rejects.toThrow("unexpected answer");
   });
 
   test("decide sends the manager's decision", async () => {

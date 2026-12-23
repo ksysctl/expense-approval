@@ -21,6 +21,13 @@ export interface ReportView extends ReportSummary {
   readonly history: readonly Decision[];
 }
 
+/** Some of the pending reports. */
+export interface PendingPage {
+  readonly reports: readonly ReportSummary[];
+  /** Gets the next page. Missing on the last one. */
+  readonly nextCursor?: string;
+}
+
 export type DecisionRequest = Pick<Decision, "status" | "comment">;
 
 /** How the client reaches the API and the session. */
@@ -54,11 +61,12 @@ export interface ReportsClient {
    */
   readonly view: (id: string) => Promise<ReportView>;
   /**
-   * Lists the reports that wait for a manager.
+   * Lists the reports that wait for a manager, one page at a time.
    *
-   * @returns {Promise<readonly ReportSummary[]>} The reports, oldest first.
+   * @param {string} [cursor] - The `nextCursor` of the page before. Without it, the first page.
+   * @returns {Promise<PendingPage>} The reports, oldest first, and the cursor for the next page.
    */
-  readonly listPending: () => Promise<readonly ReportSummary[]>;
+  readonly listPending: (cursor?: string) => Promise<PendingPage>;
   /**
    * Sends a manager's decision. The report's status changes a moment later.
    *
@@ -237,12 +245,17 @@ export const createReportsClient = ({ apiUrl, readToken, onRefusedToken }: Repor
 
       return report;
     },
-    listPending: async () => {
-      const { reports } = await request(`/reports?status=${ReportStatus.Pending}`);
+    listPending: async (cursor) => {
+      const query = new URLSearchParams({
+        status: ReportStatus.Pending,
+        ...(cursor && { cursor }),
+      });
+      const { reports, nextCursor } = await request(`/reports?${query}`);
 
       if (!isListOf(reports, isSummary)) throw unexpected();
+      if (nextCursor !== undefined && !isText(nextCursor)) throw unexpected();
 
-      return reports;
+      return { reports, nextCursor };
     },
     decide: async (id, { status, comment }) => {
       await request(`/reports/${encodeURIComponent(id)}/decision`, { decision: status, comment });

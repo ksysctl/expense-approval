@@ -65,6 +65,7 @@ const workflows = new SFNClient();
 
 const POLL_ATTEMPTS = 40;
 const POLL_INTERVAL_MS = 500;
+const INDEX_DEADLINE_MS = 20_000;
 
 const IN_PROGRESS: readonly ReportStatus[] = [ReportStatus.AwaitingUpload, ReportStatus.Uploaded];
 
@@ -248,17 +249,47 @@ const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
 };
 
 /**
- * Looks for the report where a manager would: in the list of pending ones.
+ * Looks for the report where a manager would: in the list of pending ones, page after page.
  *
  * @param {TestUser} manager - Who reads the list.
  * @param {string} id - The id of the report to look for.
+ * @param {string} [cursor] - Where to start. Without it, on the first page.
  * @returns {Promise<boolean>} Whether the report is in the list.
  */
-const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean> => {
-  const { reports } = await getJson(manager, `/reports?status=${ReportStatus.Pending}`);
+const isListedAsPending = async (manager: TestUser, id: string, cursor?: string): Promise<boolean> => {
+  const query = new URLSearchParams({ status: ReportStatus.Pending, ...(cursor && { cursor }) });
+  const { reports, nextCursor } = await getJson(manager, `/reports?${query}`);
   assert(Array.isArray(reports));
 
-  return reports.some((report) => isRecord(report) && report.id === id);
+  if (reports.some((report) => isRecord(report) && report.id === id)) return true;
+  if (nextCursor === undefined) return false;
+
+  assert(typeof nextCursor === "string", "the cursor is not text");
+
+  return isListedAsPending(manager, id, nextCursor);
+};
+
+/**
+ * Polls until the list has the report, or no longer has it. The index follows the table with a delay.
+ *
+ * @param {TestUser} manager - Who reads the list.
+ * @param {string} id - The report's id.
+ * @param {boolean} expected - Whether the report has to be in the list.
+ * @param {number} [deadline=Date.now() + INDEX_DEADLINE_MS] - When to give up.
+ * @returns {Promise<void>} Settles when the list is as expected, or the check fails.
+ */
+const waitForListed = async (
+  manager: TestUser,
+  id: string,
+  expected: boolean,
+  deadline = Date.now() + INDEX_DEADLINE_MS,
+): Promise<void> => {
+  if ((await isListedAsPending(manager, id)) === expected) return;
+
+  assert(Date.now() < deadline, `the report is ${expected ? "not" : "still"} in the list`);
+  await setTimeout(POLL_INTERVAL_MS);
+
+  return waitForListed(manager, id, expected, deadline);
 };
 
 /**
@@ -289,7 +320,7 @@ const checkDecision = async (
   decision: Decision["status"],
 ): Promise<void> => {
   const id = await createLargeReport(employee, `A manager decides: ${decision}`);
-  assert(await isListedAsPending(manager, id), "the report is not in the list");
+  await waitForListed(manager, id, true);
 
   const tooLong = { decision, comment: "a".repeat(1001) };
   const { status: tooLongStatus } = await post(manager, `/reports/${id}/decision`, tooLong);
@@ -304,7 +335,7 @@ const checkDecision = async (
   const { status: secondStatus } = await post(manager, `/reports/${id}/decision`, { decision });
   assert.equal(secondStatus, HttpStatus.Conflict, "a second decision must be refused");
   await waitForStatus(id, decision, [ReportStatus.Pending]);
-  assert(!(await isListedAsPending(manager, id)), "the report is still in the list");
+  await waitForListed(manager, id, false);
 
   const view = await getJson(employee, `/reports/${id}`);
   assert.partialDeepStrictEqual(view, {
@@ -484,6 +515,11 @@ const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUse
       name: "an employee lists",
       response: get(employee, "/reports?status=PENDING"),
       status: HttpStatus.Forbidden,
+    },
+    {
+      name: "a manager lists with a broken cursor",
+      response: get(manager, "/reports?status=PENDING&cursor=broken"),
+      status: HttpStatus.BadRequest,
     },
     {
       name: "an employee decides",

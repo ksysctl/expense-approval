@@ -18,12 +18,13 @@ const STATUSES = Object.values(ReportStatus);
 
 type ListReportsEvent = Pick<APIGatewayProxyEventV2, "queryStringParameters"> & SignedInEvent;
 
-/** `GET /reports?status=`: lists the reports with one status, for managers only. */
+/** `GET /reports?status=&cursor=`: lists the reports with one status in pages, for managers only. */
 class ListReports extends ApiHandler<ListReportsEvent> {
   /**
    * Answers the request.
    *
-   * @param {ListReportsEvent} event - The request, with the `status` in its query.
+   * @param {ListReportsEvent} event - The request, with the `status` in its query, and the
+   *   `cursor` of the page if it is not the first.
    * @returns {Promise<ApiResult>} What to answer.
    * @throws {RequestError} If the caller made a mistake.
    */
@@ -35,7 +36,7 @@ class ListReports extends ApiHandler<ListReportsEvent> {
 
     return {
       status: HttpStatus.Ok,
-      body: { reports: await reports.listByStatus(status) },
+      body: await reports.listByStatus(status, queryStringParameters?.cursor),
     };
   }
 }

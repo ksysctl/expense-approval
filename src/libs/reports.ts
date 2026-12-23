@@ -46,6 +46,14 @@ export const reportKey = (id: string): Pick<ReportItem, "pk" | "sk"> => ({
 });
 
 /**
+ * The reverse of the `pk` that `reportKey` makes.
+ *
+ * @param {string} pk - The `pk` of any item of the report.
+ * @returns {string} The report's id.
+ */
+export const reportIdFromPk = (pk: string): string => pk.slice(REPORT_PK_PREFIX.length);
+
+/**
  * Padded, so DynamoDB returns the expenses in the order of the file.
  *
  * @param {string} reportId - The report's id.
