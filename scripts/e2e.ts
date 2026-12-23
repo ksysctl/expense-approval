@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { isRecord, reportKey, type JsonObject } from "../src/libs";
+import { reportKey, type JsonObject } from "../src/libs";
 import { StackOutput } from "../src/stack";
-import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, ReportStatus, type Decision } from "../src/types";
+import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus, type Decision } from "../src/types";
 import { apiUrl, readOutput } from "./outputs";
 
 const post = (path: string, body: object): Promise<Response> =>

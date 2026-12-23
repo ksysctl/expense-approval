@@ -1,6 +1,5 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { HttpStatus } from "../types";
-import { isRecord } from "./guards";
+import { HttpStatus, isRecord } from "../types";
 
 /** The caller's mistake: `message` is sent back to them. */
 export class RequestError extends Error {

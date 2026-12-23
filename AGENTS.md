@@ -66,6 +66,7 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 | REST endpoint Lambda      | its HTTP method | `ea-dev-create-report-post`     |
 | Lambda that reads a queue | `queue`         | `ea-dev-start-review-queue`     |
 | Workflow step Lambda      | `step`          | `ea-dev-parse-report-step`      |
+| CloudFront distribution   | `web`           | `ea-dev-expenses-web`           |
 | Event or scheduled Lambda | `trigger`       | `ea-dev-<name>-trigger`         |
 | Anything else             | what it is      | `ea-dev-reports-table`          |
 | CloudFormation stack      | `stack`         | `ea-dev-expense-approval-stack` |
@@ -83,6 +84,8 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 - `backend/`: one folder per way to start a Lambda: `api/`, `queue/`, `triggers/`,
   `step-functions/`. Handlers do not import each other.
 - `libs/`: code shared by the Lambdas.
+- `web/`: the web page. It imports from `types/`, never from `libs/`: that pulls in server
+  packages that stop the page in a browser. Show text with `element`, never with `innerHTML`.
 - `types/`: shared types and the constants they derive from. Types used by one file stay in it.
   The typecheck covers them, so they need no tests of their own.
 

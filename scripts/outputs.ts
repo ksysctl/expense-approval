@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isRecord } from "../src/libs";
+import { isRecord } from "../src/types";
 import { currentStage, stackName, StackOutput } from "../src/stack";
 
 export const readOutput = (name: StackOutput): string => {

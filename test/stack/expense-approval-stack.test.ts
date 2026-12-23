@@ -1,7 +1,7 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { assert, describe, expect, test } from "vitest";
-import { isRecord } from "../../src/libs";
+import { isRecord } from "../../src/types";
 import { ExpenseApprovalStack } from "../../src/stack";
 
 const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test", { stage: "test" }));

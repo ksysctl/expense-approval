@@ -1,7 +1,7 @@
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/create-report";
-import { isRecord } from "../../../src/libs";
+import { isRecord } from "../../../src/types";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {

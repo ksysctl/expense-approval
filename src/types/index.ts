@@ -8,6 +8,7 @@ export {
   type ParsedCsv,
   type ReviewSummary,
 } from "./expense";
+export { isRecord } from "./guards";
 export { HttpStatus } from "./http";
 export {
   APPROVAL_SORT_KEY,

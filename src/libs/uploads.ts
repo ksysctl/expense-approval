@@ -1,4 +1,4 @@
-import { isRecord } from "./guards";
+import { isRecord } from "../types";
 
 const CSV_EXTENSION = ".csv";
 
