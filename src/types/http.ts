@@ -7,5 +7,6 @@ export const HttpStatus = {
   Forbidden: 403,
   NotFound: 404,
   Conflict: 409,
+  PreconditionFailed: 412,
 } as const;
 export type HttpStatus = (typeof HttpStatus)[keyof typeof HttpStatus];

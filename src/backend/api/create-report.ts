@@ -26,15 +26,23 @@ const UPLOAD_URL_SECONDS = 15 * 60;
 const s3 = createS3Client();
 
 /**
- * Lets the browser upload the CSV straight to S3, for a short time and to this key only.
+ * Lets the browser upload the CSV straight to S3, for a short time, to this key only, and once.
  *
  * @param {string} reportId - The id of the report that the CSV belongs to.
- * @returns {Promise<string>} A presigned URL that accepts a `PUT` of the CSV until it expires.
+ * @returns {Promise<string>} A presigned URL that accepts one `PUT` of the CSV until it expires.
  */
 const signUploadUrl = (reportId: string): Promise<string> =>
-  getSignedUrl(s3, new PutObjectCommand({ Bucket: UPLOADS_BUCKET, Key: uploadKey(reportId) }), {
-    expiresIn: UPLOAD_URL_SECONDS,
-  });
+  getSignedUrl(
+    s3,
+    new PutObjectCommand({
+      Bucket: UPLOADS_BUCKET,
+      Key: uploadKey(reportId),
+      // S3 then refuses to replace the file, so the CSV that was reviewed stays the stored one. The
+      // header is part of the signature, so S3 also refuses an upload that leaves it out.
+      IfNoneMatch: "*",
+    }),
+    { expiresIn: UPLOAD_URL_SECONDS },
+  );
 
 type CreateReportEvent = Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded"> & SignedInEvent;
 

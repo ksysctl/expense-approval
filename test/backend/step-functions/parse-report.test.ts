@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { S3Client } from "@aws-sdk/client-s3";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/step-functions/parse-report";
@@ -42,5 +43,17 @@ describe("parse-report handler", () => {
       errors: ["the file is larger than 100000 bytes"],
     });
     expect(transformToString).not.toHaveBeenCalled();
+  });
+
+  test("closes the download of every huge file, so a warm Lambda keeps its connections", async () => {
+    const bodies = Array.from({ length: 3 }, () => Readable.from(["x"]));
+    bodies.forEach((Body) => send.mockImplementationOnce(async () => ({
+      ContentLength: 100_001,
+      Body,
+    })));
+
+    await Promise.all(bodies.map(() => handler({ reportId: "42" }, CONTEXT)));
+
+    expect(bodies.map(({ destroyed }) => destroyed)).toEqual([true, true, true]);
   });
 });

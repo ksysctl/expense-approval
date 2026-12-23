@@ -175,8 +175,13 @@ Send the file to `uploadUrl` within 15 minutes. Anyone who has the link can use 
 log or share it.
 
 ```bash
-curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
+curl -X PUT -H 'if-none-match: *' --upload-file expenses.csv "$UPLOAD_URL"
 ```
+
+The `if-none-match: *` header is required. With it, S3 keeps the first file and answers `412` to
+every later upload, so the stored CSV is always the one that was reviewed. The header is part of the
+link's signature, so AWS answers `403` if it is missing. MiniStack does not check signatures: there,
+an upload without the header replaces the file.
 
 S3 then sends an event through the queue, which starts the review. A message that fails three
 times moves to the dead-letter queue, and stays there for 14 days. After fixing the cause, send
@@ -267,7 +272,7 @@ The `by-status` index lists reports by `status`, oldest first.
 Expenses are saved for approved and pending reports, with the amount in cents. The line is
 padded to 6 digits, which keeps the order of the file.
 
-The CSV of a report is stored in the uploads bucket as `<id>.csv`.
+The CSV of a report is stored in the uploads bucket as `<id>.csv`, and is never replaced.
 
 ## Logs
 

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import { CloudWatchLogsClient, FilterLogEventsCommand } from "@aws-sdk/client-cloudwatch-logs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { reportKey, type JsonObject } from "../src/libs";
+import { createS3Client, reportKey, uploadKey, type JsonObject } from "../src/libs";
 import { StackOutput } from "../src/stack";
 import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus, type Decision } from "../src/types";
 import { apiUrl, readOutput } from "./outputs";
@@ -34,6 +35,21 @@ const post = (user: TestUser, path: string, body: object): Promise<Response> =>
     body: JSON.stringify(body),
   });
 
+/**
+ * Uploads a CSV the way the page does, with the header that forbids replacing an earlier one.
+ *
+ * @param {string} uploadUrl - The presigned URL of the report.
+ * @param {string} csv - The content of the file.
+ * @returns {Promise<Response>} The response of S3, whatever its status.
+ */
+const uploadCsv = (uploadUrl: string, csv: string): Promise<Response> =>
+  fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "if-none-match": "*" },
+    body: csv,
+  });
+
+const s3 = createS3Client();
 const logs = new CloudWatchLogsClient();
 const table = DynamoDBDocumentClient.from(new DynamoDBClient());
 
@@ -140,6 +156,13 @@ const reviews = [
     },
     expenses: 0,
   },
+  {
+    title: "A file over 100 KB",
+    lines: ["x".repeat(100_000)],
+    status: ReportStatus.Rejected,
+    result: { errors: ["the file is larger than 100000 bytes"] },
+    expenses: 0,
+  },
 ] as const;
 
 /**
@@ -153,13 +176,35 @@ const checkReview = async (
   { title, lines, status, result, expenses }: (typeof reviews)[number],
 ): Promise<void> => {
   const { id, uploadUrl } = await createReport(employee, title);
-  const uploaded = await fetch(uploadUrl, { method: "PUT", body: [HEADER, ...lines].join("\n") });
+  const uploaded = await uploadCsv(uploadUrl, [HEADER, ...lines].join("\n"));
   assert(uploaded.ok, `upload failed with ${uploaded.status}`);
   await waitForStatus(id, status);
   const items = await readItems(id);
   assert.partialDeepStrictEqual(items.find((item) => item.id === id), result);
   assert.equal(items.filter((item) => "amountCents" in item).length, expenses);
   console.log(`ok: ${title} -> ${status}`);
+};
+
+/**
+ * Uploads a second CSV before and after the review. The first one must stay, and decide the result.
+ *
+ * @param {TestUser} employee - Who uploads the CSVs.
+ */
+const checkFirstUploadStays = async (employee: TestUser): Promise<void> => {
+  const { id, uploadUrl } = await createReport(employee, "Two uploads");
+  const first = `${HEADER}\n2026-12-01,taxi,Airport,25.50`;
+  const second = `${HEADER}\n2026-12-01,taxi,Airport,499`;
+  assert((await uploadCsv(uploadUrl, first)).ok, "the first upload failed");
+  assert.equal((await uploadCsv(uploadUrl, second)).status, HttpStatus.PreconditionFailed);
+  await waitForStatus(id, ReportStatus.Approved);
+  assert.equal((await uploadCsv(uploadUrl, second)).status, HttpStatus.PreconditionFailed);
+
+  const { Body } = await s3.send(
+    new GetObjectCommand({ Bucket: readOutput(StackOutput.UploadsBucket), Key: uploadKey(id) }),
+  );
+  assert.equal(await Body?.transformToString(), first, "the stored CSV is not the reviewed one");
+  assert.partialDeepStrictEqual((await readItems(id)).find((item) => item.id === id), { totalCents: 25_50 });
+  console.log("ok: a second upload is refused, before and after the review");
 };
 
 /**
@@ -221,7 +266,7 @@ const decide = async (manager: TestUser, id: string, body: object, attempts = PO
  */
 const createLargeReport = async (user: TestUser, title: string): Promise<string> => {
   const { id, uploadUrl } = await createReport(user, title);
-  await fetch(uploadUrl, { method: "PUT", body: `${HEADER}\n2026-12-02,hotel,Lima,900` });
+  await uploadCsv(uploadUrl, `${HEADER}\n2026-12-02,hotel,Lima,900`);
   await waitForStatus(id, ReportStatus.Pending);
 
   return id;
@@ -327,7 +372,7 @@ const checkPage = async (employee: TestUser): Promise<void> => {
   const preflights = await Promise.all(
     [
       { url: `${apiUrl()}/reports`, method: "POST", header: "authorization,content-type" },
-      { url: uploadUrl, method: "PUT", header: "content-type" },
+      { url: uploadUrl, method: "PUT", header: "content-type,if-none-match" },
     ].map(({ url, method, header }) =>
       fetch(url, {
         method: "OPTIONS",
@@ -422,6 +467,7 @@ await withTestUsers(
     await Promise.all([
       checkPage(employee),
       checkBadRequests(employee),
+      checkFirstUploadStays(employee),
       checkLogs(employee),
       checkAccess(employee, other, manager),
       ...reviews.map((review) => checkReview(employee, review)),
