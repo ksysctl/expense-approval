@@ -3,12 +3,17 @@
 Expense report approval on AWS: DynamoDB, S3, SQS, Lambda, Step Functions, API Gateway and
 CDK. Runs on local AWS (MiniStack) or on a real account with the same code.
 
-Built so far (step 2 of 5): `POST /reports` creates a report and returns a link to upload its CSV.
-Uploading the CSV marks the report as uploaded.
+Built so far (step 3 of 5): `POST /reports` creates a report and returns a link to upload its CSV.
+Uploading the CSV starts a workflow that checks every expense, and approves reports up to $500.
+Larger ones are marked as pending, but a manager cannot decide on them yet.
 
 ```
 Client -> API Gateway -> Lambda (create-report) -> DynamoDB
-   \- uploads CSV -> S3 -> SQS (+ DLQ) -> Lambda (mark-uploaded) -> DynamoDB
+   \- uploads CSV -> S3 -> SQS (+ DLQ) -> Lambda (start-review) -> Step Functions
+                                                                              |- parse the CSV
+                                                                              |- check each expense
+                                                                              |- add up the total
+                                                                              \- save the result -> DynamoDB
 ```
 
 ## Use
@@ -53,22 +58,27 @@ For Lambdas, the type says what starts them:
 |-----------------|------------------------------|
 | `post`, `get`   | REST endpoint, by its method |
 | `queue`         | reads a queue                |
+| `step`          | is a step of a workflow      |
 | `trigger`       | runs on an event or schedule |
 
 For everything else, the type is the kind of resource. In the `dev` stage:
 
-| Resource             | Name                              |
-|----------------------|-----------------------------------|
-| CloudFormation stack | `ea-dev-expense-approval-stack`   |
-| DynamoDB table       | `ea-dev-reports-table`            |
-| Lambda               | `ea-dev-create-report-post`       |
-| Lambda               | `ea-dev-mark-uploaded-queue`      |
-| IAM role             | `ea-dev-create-report-role`       |
-| IAM role             | `ea-dev-mark-uploaded-role`       |
-| HTTP API             | `ea-dev-reports-api`              |
-| S3 bucket            | `ea-dev-uploads-<account>-bucket` |
-| SQS queue            | `ea-dev-uploads-queue`            |
-| Dead-letter queue    | `ea-dev-uploads-dlq`              |
+| Resource             | Name                                                   |
+|----------------------|--------------------------------------------------------|
+| CloudFormation stack | `ea-dev-expense-approval-stack`                        |
+| DynamoDB table       | `ea-dev-reports-table`                                 |
+| Lambda               | `ea-dev-create-report-post`                            |
+| Lambda               | `ea-dev-start-review-queue`                            |
+| Lambda               | `ea-dev-parse-report-step`                             |
+| Lambda               | `ea-dev-check-expense-step`                            |
+| Lambda               | `ea-dev-summarize-report-step`                         |
+| Lambda               | `ea-dev-save-result-step`                              |
+| Workflow             | `ea-dev-review-report-workflow`                        |
+| IAM role             | `ea-dev-<name>-role`, one for each Lambda and workflow |
+| HTTP API             | `ea-dev-reports-api`                                   |
+| S3 bucket            | `ea-dev-uploads-<account>-bucket`                      |
+| SQS queue            | `ea-dev-uploads-queue`                                 |
+| Dead-letter queue    | `ea-dev-uploads-dlq`                                   |
 
 Bucket names are shared by all AWS accounts, so the bucket's name includes the account ID.
 Helpers that CDK adds, such as the one that sets up S3 notifications, keep generated names.
@@ -100,17 +110,44 @@ log or share it.
 curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
 ```
 
-S3 then sends an event through the queue, and the report's `status` becomes `UPLOADED`. A
-message that fails three times moves to the dead-letter queue, and stays there for 14 days.
-The CSV's content is not checked yet.
+S3 then sends an event through the queue, which starts the review. A message that fails three
+times moves to the dead-letter queue, and stays there for 14 days.
+
+## Review
+
+The CSV needs this header, and 1 to 99 expenses in US dollars:
+
+```csv
+date,category,description,amount
+2026-12-01,taxi,Airport,25.50
+2026-12-02,hotel,"Lima, 2 nights",474.50
+```
+
+Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty.
+The file can be up to 100 KB. One invalid line rejects the whole report.
+
+| Status            | Meaning                                                               |
+|-------------------|-----------------------------------------------------------------------|
+| `AWAITING_UPLOAD` | created, without a CSV                                                |
+| `UPLOADED`        | the review is running                                                 |
+| `APPROVED`        | up to $500, approved automatically; `totalCents` has the total        |
+| `PENDING`         | more than $500, so it needs a manager; `totalCents` has the total     |
+| `REJECTED`        | the CSV is invalid; `errors` lists every problem                      |
+| `FAILED`          | a workflow step broke, also after its retries; see its execution log  |
+
+A report is reviewed once. To correct a CSV, create a new report.
 
 ## Data
 
 One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`.
 
-| Item   | pk            | sk     |
-|--------|---------------|--------|
-| Report | `REPORT#<id>` | `META` |
+| Item    | pk            | sk               |
+|---------|---------------|------------------|
+| Report  | `REPORT#<id>` | `META`           |
+| Expense | `REPORT#<id>` | `EXPENSE#<line>` |
+
+Expenses are saved for approved and pending reports, with the amount in cents. The line is
+padded to 6 digits, which keeps the order of the file.
 
 The CSV of a report is stored in the uploads bucket as `<id>.csv`.
 

@@ -1,9 +1,21 @@
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { describe, test } from "vitest";
+import { assert, describe, expect, test } from "vitest";
+import { isRecord } from "../../src/libs";
 import { ExpenseApprovalStack } from "../../src/stack";
 
 const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test", { stage: "test" }));
+
+/** The workflow's definition is text around references that CloudFormation fills in later. */
+const readStates = (): Readonly<Record<string, unknown>> => {
+  const [machine] = Object.values(template.findResources("AWS::StepFunctions::StateMachine"));
+  const parts: ReadonlyArray<unknown> = machine?.Properties.DefinitionString["Fn::Join"][1];
+  const definition: unknown = JSON.parse(parts.map((part) => (typeof part === "string" ? part : "ref")).join(""));
+  assert(isRecord(definition) && isRecord(definition.States));
+  return definition.States;
+};
+
+const states = readStates();
 
 describe("ExpenseApprovalStack", () => {
   describe("reports table", () => {
@@ -88,13 +100,14 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
-  describe("mark-uploaded Lambda", () => {
-    test("may only update items and read the queue", () => {
+  describe("start-review Lambda", () => {
+    test("may only update items, start the review and read the queue", () => {
       template.hasResourceProperties("AWS::IAM::Policy", {
-        Roles: [{ Ref: Match.stringLikeRegexp("MarkUploadedRole") }],
+        Roles: [{ Ref: Match.stringLikeRegexp("StartReviewRole") }],
         PolicyDocument: {
           Statement: [
             Match.objectLike({ Action: "dynamodb:UpdateItem", Effect: "Allow" }),
+            Match.objectLike({ Action: "states:StartExecution", Effect: "Allow" }),
             Match.objectLike({
               Action: [
                 "sqs:ReceiveMessage",
@@ -112,7 +125,7 @@ describe("ExpenseApprovalStack", () => {
 
     test("has a sixth of the queue's visibility timeout, and reports failed messages", () => {
       template.hasResourceProperties("AWS::Lambda::Function", {
-        FunctionName: "ea-test-mark-uploaded-queue",
+        FunctionName: "ea-test-start-review-queue",
         Timeout: 10,
       });
       template.hasResourceProperties("AWS::SQS::Queue", {
@@ -121,6 +134,33 @@ describe("ExpenseApprovalStack", () => {
       });
       template.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
         FunctionResponseTypes: ["ReportBatchItemFailures"],
+      });
+    });
+  });
+
+  describe("review workflow", () => {
+    const steps = Object.entries(states).filter(
+      ([name, state]) => name !== "MarkFailed" && isRecord(state) && ["Task", "Map"].includes(String(state.Type)),
+    );
+
+    test("has its name", () => {
+      template.hasResourceProperties("AWS::StepFunctions::StateMachine", {
+        StateMachineName: "ea-test-review-report-workflow",
+      });
+    });
+
+    test("leaves only reports over $500 for a manager", () => {
+      expect(states.NeedsManager).toMatchObject({
+        Choices: expect.arrayContaining([
+          { Variable: "$.summary.totalCents", NumericGreaterThan: 50_000, Next: "LeaveForManager" },
+        ]),
+        Default: "AutoApprove",
+      });
+    });
+
+    test.each(steps)("marks the report as failed if %s fails", (_name, state) => {
+      expect(state).toMatchObject({
+        Catch: [{ ErrorEquals: ["States.ALL"], ResultPath: "$.error", Next: "MarkFailed" }],
       });
     });
   });

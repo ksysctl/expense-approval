@@ -1,4 +1,5 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { ExecutionAlreadyExists, SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { SQSBatchItemFailure, SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
 import { parseUploadedKeys, reportIdFromKey, reportKey, requireEnv } from "../../libs";
@@ -6,8 +7,10 @@ import { ReportStatus } from "../../types";
 
 // Read at startup, so a badly configured function fails before it takes a message.
 const TABLE_NAME = requireEnv("TABLE_NAME");
+const WORKFLOW_ARN = requireEnv("WORKFLOW_ARN");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
+const workflows = new SFNClient();
 
 const markUploaded = async (reportId: string): Promise<void> => {
   try {
@@ -26,15 +29,28 @@ const markUploaded = async (reportId: string): Promise<void> => {
       }),
     );
   } catch (err) {
-    // The report exists but moved on: a repeated message, which must not set it back.
+    // The report exists but moved on: a repeated message, which must not set it back. The review
+    // may still have to start, if an earlier attempt failed right after this update.
     if (err instanceof ConditionalCheckFailedException && err.Item) return;
     throw err;
   }
 };
 
+const startReview = async (reportId: string): Promise<void> => {
+  await markUploaded(reportId);
+  try {
+    await workflows.send(
+      // The name makes this safe to repeat: a report has at most one execution.
+      new StartExecutionCommand({ stateMachineArn: WORKFLOW_ARN, name: reportId, input: JSON.stringify({ reportId }) }),
+    );
+  } catch (err) {
+    if (!(err instanceof ExecutionAlreadyExists)) throw err;
+  }
+};
+
 const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly SQSBatchItemFailure[]> => {
   try {
-    await Promise.all(parseUploadedKeys(body).map((key) => markUploaded(reportIdFromKey(key))));
+    await Promise.all(parseUploadedKeys(body).map((key) => startReview(reportIdFromKey(key))));
     return [];
   } catch (err) {
     // Reported instead of thrown, so only this message is retried and not the whole batch.

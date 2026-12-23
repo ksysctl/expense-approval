@@ -10,6 +10,7 @@ import { Queue } from "aws-cdk-lib/aws-sqs";
 import type { Construct } from "constructs";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
+import { createReviewWorkflow } from "./review-workflow";
 
 export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
@@ -23,10 +24,10 @@ export const StackOutput = {
 } as const;
 export type StackOutput = (typeof StackOutput)[keyof typeof StackOutput];
 
-const MARK_UPLOADED_TIMEOUT = Duration.seconds(10);
+const START_REVIEW_TIMEOUT = Duration.seconds(10);
 // AWS recommends six times the consumer's timeout, so a message is not delivered again
 // while a slow or throttled consumer still works on it.
-const VISIBILITY_TIMEOUT = Duration.seconds(6 * MARK_UPLOADED_TIMEOUT.toSeconds());
+const VISIBILITY_TIMEOUT = Duration.seconds(6 * START_REVIEW_TIMEOUT.toSeconds());
 const MAX_RECEIVE_COUNT = 3;
 const DLQ_RETENTION = Duration.days(14);
 
@@ -82,16 +83,19 @@ export class ExpenseApprovalStack extends Stack {
       new PolicyStatement({ actions: ["s3:PutObject"], resources: [uploads.arnForObjects("*")] }),
     );
 
-    const markUploaded = createNodeLambda(this, "MarkUploaded", {
+    const workflow = createReviewWorkflow(this, { stage, table, uploads });
+
+    const startReview = createNodeLambda(this, "StartReview", {
       stage,
-      name: "mark-uploaded",
+      name: "start-review",
       type: "queue",
-      entry: "src/backend/queue/mark-uploaded.ts",
-      environment: { TABLE_NAME: table.tableName },
-      timeout: MARK_UPLOADED_TIMEOUT,
+      entry: "src/backend/queue/start-review.ts",
+      environment: { TABLE_NAME: table.tableName, WORKFLOW_ARN: workflow.stateMachineArn },
+      timeout: START_REVIEW_TIMEOUT,
     });
-    table.grant(markUploaded, "dynamodb:UpdateItem");
-    markUploaded.addEventSource(new SqsEventSource(uploadsQueue, { reportBatchItemFailures: true }));
+    table.grant(startReview, "dynamodb:UpdateItem");
+    workflow.grantStartExecution(startReview);
+    startReview.addEventSource(new SqsEventSource(uploadsQueue, { reportBatchItemFailures: true }));
 
     const api = new HttpApi(this, "ReportsApi", {
       apiName: resourceName({ stage, name: "reports", type: "api" }),

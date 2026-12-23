@@ -1,15 +1,17 @@
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
+import { ExecutionAlreadyExists, SFNClient } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import type { SQSRecord } from "aws-lambda";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { handler } from "../../../src/backend/queue/mark-uploaded";
+import { handler } from "../../../src/backend/queue/start-review";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
-  process.env.TABLE_NAME = "reports";
+  Object.assign(process.env, { TABLE_NAME: "reports", WORKFLOW_ARN: "workflow-arn", AWS_REGION: "us-east-1" });
 });
 
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
+const startExecution = vi.spyOn(SFNClient.prototype, "send");
 
 const message = (messageId: string, body: string): SQSRecord => ({
   messageId,
@@ -34,14 +36,16 @@ const upload = (reportId: string): SQSRecord =>
 const conditionFailed = (Item?: ConditionalCheckFailedException["Item"]): ConditionalCheckFailedException =>
   new ConditionalCheckFailedException({ message: "condition failed", $metadata: {}, Item });
 
-describe("mark-uploaded handler", () => {
+describe("start-review handler", () => {
   beforeEach(() => {
     send.mockImplementation(async () => ({}));
+    startExecution.mockImplementation(async () => ({}));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     send.mockReset();
+    startExecution.mockReset();
   });
 
   test("marks the report, only if it still waits for its CSV", async () => {
@@ -56,7 +60,36 @@ describe("mark-uploaded handler", () => {
     });
   });
 
+  test("starts one review per report, named after it", async () => {
+    await handler({ Records: [upload("42")] });
+
+    expect(startExecution).toHaveBeenCalledOnce();
+    expect(startExecution.mock.calls[0]?.[0].input).toEqual({
+      stateMachineArn: "workflow-arn",
+      name: "42",
+      input: '{"reportId":"42"}',
+    });
+  });
+
+  test("starts the review of a marked report, in case an earlier attempt failed in between", async () => {
+    send.mockImplementation(async () => {
+      throw conditionFailed({ status: { S: "UPLOADED" } });
+    });
+    await handler({ Records: [upload("42")] });
+    expect(startExecution).toHaveBeenCalledOnce();
+  });
+
+  test("retries when the review does not start", async () => {
+    startExecution.mockImplementation(async () => {
+      throw new Error("throttled");
+    });
+    expect(await handler({ Records: [upload("42")] })).toEqual({ batchItemFailures: [{ itemIdentifier: "42" }] });
+  });
+
   test("ignores a repeated message", async () => {
+    startExecution.mockImplementation(async () => {
+      throw new ExecutionAlreadyExists({ message: "already exists", $metadata: {} });
+    });
     send.mockImplementation(async () => {
       throw conditionFailed({ status: { S: "UPLOADED" } });
     });
@@ -71,6 +104,7 @@ describe("mark-uploaded handler", () => {
       throw error;
     });
     expect(await handler({ Records: [upload("42")] })).toEqual({ batchItemFailures: [{ itemIdentifier: "42" }] });
+    expect(startExecution).not.toHaveBeenCalled();
   });
 
   test("retries only the failed message of a batch", async () => {
