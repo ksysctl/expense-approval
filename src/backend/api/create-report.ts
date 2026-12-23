@@ -26,11 +26,13 @@ const UPLOAD_URL_SECONDS = 15 * 60;
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const s3 = createS3Client();
 
+/** Lets the browser upload the CSV straight to S3, for a short time and to this key only. */
 const signUploadUrl = (reportId: string): Promise<string> =>
   getSignedUrl(s3, new PutObjectCommand({ Bucket: UPLOADS_BUCKET, Key: uploadKey(reportId) }), {
     expiresIn: UPLOAD_URL_SECONDS,
   });
 
+/** `POST /reports`: saves a new report, and returns it with the URL for its CSV. */
 export const handler = (
   event: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded"> & SignedInEvent,
 ): Promise<APIGatewayProxyStructuredResultV2> =>

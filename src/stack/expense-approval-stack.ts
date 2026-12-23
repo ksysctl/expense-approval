@@ -13,6 +13,7 @@ import { createReviewWorkflow } from "./review-workflow";
 import { createSignIn } from "./sign-in";
 import { createWebPage } from "./web-page";
 
+/** What differs between deployments of the app. */
 export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
   /** Where MiniStack serves the page, such as "http://localhost:4566". Not set on AWS. */
@@ -40,7 +41,9 @@ const VISIBILITY_TIMEOUT = Duration.seconds(6 * START_REVIEW_TIMEOUT.toSeconds()
 const MAX_RECEIVE_COUNT = 3;
 const DLQ_RETENTION = Duration.days(14);
 
+/** The whole app: page, sign-in, API, uploads, review workflow and table. */
 export class ExpenseApprovalStack extends Stack {
+  /** Creates every resource. The page comes first, because CORS and the sign-in need its address. */
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
     super(scope, id, props);
     const { stage, localEndpoint } = props;

@@ -12,6 +12,7 @@ const STATUSES = Object.values(ReportStatus);
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
+/** `GET /reports?status=`: lists the reports with one status, for managers only. */
 export const handler = ({
   queryStringParameters,
   ...event

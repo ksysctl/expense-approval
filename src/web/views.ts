@@ -5,8 +5,10 @@ import { formatCents, formatTime, STATUS_TEXT } from "./format";
 
 const EXAMPLE_CSV = `${EXPENSE_COLUMNS.join()}\n2026-12-01,taxi,Airport,25.50\n2026-12-02,hotel,"Lima, 2 nights",310\n`;
 
+/** A table that scrolls sideways on its own, so a narrow screen does not break the page. */
 const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<Node | string>>): HTMLElement => {
   // The amount is always the last column.
+  /** A cell of the table, aligned as an amount if it is in the last column. */
   const cell = (tag: "td" | "th", content: Node | string, index: number): HTMLElement =>
     element(tag, { className: index === headings.length - 1 ? "amount" : "" }, content);
   return element(
@@ -25,6 +27,7 @@ const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<No
   );
 };
 
+/** The cells of an expense, in the order of the table's headings. */
 const expenseRow = ({ date, category, description, amountCents }: Expense): readonly string[] => [
   date,
   category,
@@ -32,9 +35,11 @@ const expenseRow = ({ date, category, description, amountCents }: Expense): read
   formatCents(amountCents),
 ];
 
+/** One decision as a sentence: what, who, when and why. */
 const historyLine = ({ status, by, at, comment }: Decision): HTMLElement =>
   element("li", {}, `${STATUS_TEXT[status].label} by ${by}, ${formatTime(at)}${comment ? `: ${comment}` : ""}`);
 
+/** Everything about one report. Parts without content are left out. */
 export const reportDetails = (report: ReportView): HTMLElement => {
   const { title, employee, createdAt, status, totalCents, errors = [], expenses, history } = report;
   const { label, tone } = STATUS_TEXT[status];
@@ -64,6 +69,7 @@ export const reportDetails = (report: ReportView): HTMLElement => {
   );
 };
 
+/** The view for people who are not signed in. */
 export const signInView = (signIn: () => Promise<void>): HTMLElement => {
   const message = element("p", { className: "error", role: "alert" });
   const form = element("form", {}, message, element("div", { className: "actions" }, element("button", {}, "Sign in")));
@@ -71,6 +77,7 @@ export const signInView = (signIn: () => Promise<void>): HTMLElement => {
   return element("section", {}, element("h1", {}, "Sign in to continue"), form);
 };
 
+/** The menu. Hiding the approvals from employees is only for clarity: the API checks the role. */
 export const menuItems = ({ name, isManager }: User, signOut: () => void): readonly Node[] => [
   element("a", { href: "#/new" }, "New report"),
   ...(isManager ? [element("a", { href: "#/approvals" }, "Approvals")] : []),
@@ -78,6 +85,7 @@ export const menuItems = ({ name, isManager }: User, signOut: () => void): reado
   element("button", { type: "button", className: "secondary", onclick: signOut }, "Sign out"),
 ];
 
+/** The form for a new report. Calls `openReport` with its id after the upload. */
 export const newReportView = (client: ReportsClient, openReport: (id: string) => void): HTMLElement => {
   const title = element("input", { name: "title", required: true });
   const csv = element("input", { name: "csv", type: "file", accept: ".csv,text/csv", required: true });
@@ -107,6 +115,7 @@ export const newReportView = (client: ReportsClient, openReport: (id: string) =>
   return element("section", {}, element("h1", {}, "New report"), form);
 };
 
+/** The cells of a pending report, with a link to decide on it. */
 const pendingRow = ({ id, title, employee, createdAt, totalCents = 0 }: ReportSummary): ReadonlyArray<Node | string> => [
   element("a", { href: `#/approvals/${id}` }, title),
   employee,
@@ -114,6 +123,7 @@ const pendingRow = ({ id, title, employee, createdAt, totalCents = 0 }: ReportSu
   formatCents(totalCents),
 ];
 
+/** The list of reports that wait for a manager. */
 export const approvalsView = (reports: readonly ReportSummary[]): HTMLElement =>
   element(
     "section",
@@ -124,6 +134,7 @@ export const approvalsView = (reports: readonly ReportSummary[]): HTMLElement =>
       : element("p", { className: "muted" }, "No reports are waiting. Reports over $500 appear here."),
   );
 
+/** The form to approve or reject a report. Calls `onDecided` after the API accepts it. */
 export const decisionForm = (client: ReportsClient, id: string, onDecided: () => void): HTMLElement => {
   const comment = element("input", { name: "comment" });
   const message = element("p", { className: "error", role: "alert" });
@@ -152,5 +163,6 @@ export const decisionForm = (client: ReportsClient, id: string, onDecided: () =>
   return element("section", {}, element("h2", {}, "Your decision"), form);
 };
 
+/** Shown instead of the form, because nobody may decide on their own report. */
 export const ownReportNote = (): HTMLElement =>
   element("p", { className: "muted" }, "This is your own report, so another manager must decide.");

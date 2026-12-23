@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vitest";
 import { clearSession, finishSignIn, readSession, signOut, startSignIn } from "../../src/web/session";
 
 const CONFIG = { loginUrl: "https://login", clientId: "client", pageUrl: "https://page/" };
@@ -7,15 +7,19 @@ const IN_AN_HOUR = Date.now() / 1000 + 3600;
 
 const fetchMock = vi.spyOn(globalThis, "fetch");
 
+/** An access token with these claims. Its signature is fake, because the page does not check it. */
 const tokenWith = (claims: object): string => `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
 
+/** Fakes Cognito's next answer. */
 const answer = (body: object, status = 200): void => {
   fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status }));
 };
 
+/** Starts a sign-in, and returns the query that Cognito's page would get. */
 const beginSignIn = async (): Promise<URLSearchParams> =>
   new URL(await startSignIn(CONFIG, "#/reports/42")).searchParams;
 
+/** Goes through a whole sign-in that ends with this token. */
 const signInWith = async (token: string): Promise<string> => {
   const state = (await beginSignIn()).get("state") ?? "";
   answer({ access_token: token });
@@ -45,7 +49,8 @@ describe("session", () => {
 
     expect(await finishSignIn(CONFIG, returned)).toBe("#/reports/42");
     expect(readSession()).toEqual({ token, user: { name: "josé", isManager: true } });
-    const sent = new URLSearchParams(String(fetchMock.mock.calls[0]?.[1]?.body));
+    const sent = fetchMock.mock.calls[0]?.[1]?.body;
+    assert(sent instanceof URLSearchParams);
     const challenge = createHash("sha256").update(sent.get("code_verifier") ?? "").digest("base64url");
     expect(query.get("code_challenge")).toBe(challenge);
   });

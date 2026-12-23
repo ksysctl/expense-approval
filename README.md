@@ -252,6 +252,7 @@ The CSV of a report is stored in the uploads bucket as `<id>.csv`.
 ```bash
 npm test            # handler and stack tests; no AWS needed
 npm run typecheck
+npm run lint        # code conventions, with a JSDoc comment on everything named
 ```
 
 `src/` and `test/` have the same groups. A folder is added when a step first needs it.

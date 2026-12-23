@@ -18,6 +18,7 @@ const ISO_DATE_LENGTH = "YYYY-MM-DD".length;
 // https://regex101.com/?flavor=javascript&regex=%5E%5Cd%7B1%2C7%7D%28%5C.%5Cd%7B1%2C2%7D%29%3F%24&flags=gm&testString=25%0A25.5%0A25.50%0A-1%0A%2425%0A1%2C000%0A1.234
 const AMOUNT_PATTERN = /^\d{1,7}(\.\d{1,2})?$/;
 
+/** Builds the result for input that breaks the rules. */
 const invalid = (...errors: readonly string[]): { readonly kind: "invalid"; readonly errors: readonly string[] } => ({
   kind: "invalid",
   errors,
@@ -32,11 +33,13 @@ const readRecords = (text: string): ReadonlyArray<readonly string[]> =>
     on_record: (fields, { lines }) => [String(lines), ...fields],
   });
 
+/** Names the fields of a record. A missing field becomes empty text, which the checks reject. */
 const toRow = (record: readonly string[]): ExpenseRow => {
   const [line, date = "", category = "", description = "", amount = ""] = record;
   return { line: Number(line), date, category, description, amount };
 };
 
+/** Reads the CSV and checks its shape. `checkExpense` checks the values of each line. */
 export const parseExpenseCsv = (text: string): ParsedCsv => {
   try {
     const [header, ...records] = readRecords(text);
@@ -55,15 +58,18 @@ export const parseExpenseCsv = (text: string): ParsedCsv => {
   }
 };
 
+/** Accepts only real calendar dates written as `YYYY-MM-DD`. */
 const isDate = (text: string): boolean => {
   const date = new Date(`${text}T00:00:00Z`);
   // Comparing back rejects days that do not exist, which Date may move to the next month.
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, ISO_DATE_LENGTH) === text;
 };
 
+/** Converts dollars to whole cents. Returns 0, which is never a valid amount, for bad text. */
 const toCents = (amount: string): number =>
   AMOUNT_PATTERN.test(amount) ? Math.round(Number(amount) * CENTS_PER_DOLLAR) : 0;
 
+/** Checks one line against every rule, so the employee sees all its problems together. */
 export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
   const amountCents = toCents(amount);
   const rules: ReadonlyArray<readonly [passed: boolean, error: string]> = [

@@ -11,8 +11,10 @@ export const element = <Tag extends keyof HTMLElementTagNameMap>(
   return node;
 };
 
+/** An input inside its label, so a click on the text also selects it. */
 export const field = (label: string, input: HTMLInputElement): HTMLLabelElement => element("label", {}, label, input);
 
+/** The message to show for anything that was thrown. */
 export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Runs a form's work once at a time, and shows its error next to the buttons. */

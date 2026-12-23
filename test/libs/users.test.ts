@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { canView, readUser, requireManager } from "../../src/libs";
 
+/** Reads the user from a request whose token has these claims. */
 const readClaims = (claims: Readonly<Record<string, unknown>>): ReturnType<typeof readUser> =>
   readUser({ requestContext: { authorizer: { jwt: { claims } } } });
 

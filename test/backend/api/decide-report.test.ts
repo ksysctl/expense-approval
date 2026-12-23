@@ -21,6 +21,7 @@ const EVENT = {
 
 type StoredItems = Readonly<Record<string, object>>;
 
+/** Fakes the table: each item is found by its `sk`. */
 const storeItems = (items: StoredItems): void => {
   send.mockImplementation(async (command) => ({
     Item: command instanceof GetCommand ? items[String(command.input.Key?.sk)] : undefined,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { parseUploadedKeys, reportIdFromKey, uploadKey } from "../../src/libs";
 
+/** The body of a message from S3, with one record for each key. */
 const s3Event = (...keys: readonly string[]): string =>
   JSON.stringify({ Records: keys.map((key) => ({ s3: { object: { key } } })) });
 

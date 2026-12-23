@@ -13,6 +13,7 @@ vi.hoisted(() => {
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
 const startExecution = vi.spyOn(SFNClient.prototype, "send");
 
+/** A queue message. The handler only reads its id and body; the type needs the rest. */
 const message = (messageId: string, body: string): SQSRecord => ({
   messageId,
   body,
@@ -30,9 +31,11 @@ const message = (messageId: string, body: string): SQSRecord => ({
   awsRegion: "us-east-1",
 });
 
+/** The message that S3 sends for a report's CSV, with the report's id as its own. */
 const upload = (reportId: string): SQSRecord =>
   message(reportId, JSON.stringify({ Records: [{ s3: { object: { key: `${reportId}.csv` } } }] }));
 
+/** DynamoDB's refusal. It has the current item only if the report exists. */
 const conditionFailed = (Item?: ConditionalCheckFailedException["Item"]): ConditionalCheckFailedException =>
   new ConditionalCheckFailedException({ message: "condition failed", $metadata: {}, Item });
 

@@ -4,19 +4,21 @@ import {
   CfnUserPoolGroup,
   OAuthScope,
   UserPool,
-  UserPoolClient,
+  type UserPoolClient,
   UserPoolClientIdentityProvider,
 } from "aws-cdk-lib/aws-cognito";
 import type { Construct } from "constructs";
 import { MANAGERS_GROUP } from "../types";
 import { resourceName } from "./naming";
 
+/** Where the page is served, which is the only address that Cognito returns people to. */
 export interface SignInProps {
   readonly stage: string;
   readonly pageOrigin: string;
   readonly localEndpoint?: string;
 }
 
+/** What the API and the page need to know about the sign-in. */
 export interface SignIn {
   readonly pool: UserPool;
   readonly client: UserPoolClient;
@@ -24,6 +26,7 @@ export interface SignIn {
   readonly loginUrl: string;
 }
 
+/** Creates the user pool, its managers group, and the public client that the page signs in with. */
 export const createSignIn = (scope: Construct, { stage, pageOrigin, localEndpoint }: SignInProps): SignIn => {
   const pool = new UserPool(scope, "UsersPool", {
     userPoolName: resourceName({ stage, name: "users", type: "pool" }),

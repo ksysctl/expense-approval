@@ -12,6 +12,7 @@ import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 import type { SignIn } from "./sign-in";
 
+/** The resources that the endpoints use. */
 export interface ReportsApiProps {
   readonly stage: string;
   readonly table: ITable;
@@ -27,6 +28,7 @@ const ACCESS_SCOPES = [OAuthScope.OPENID, OAuthScope.COGNITO_ADMIN].map(({ scope
 
 const METHODS = { get: HttpMethod.GET, post: HttpMethod.POST } as const;
 
+/** One route and the Lambda behind it. `name` is also the name of the handler's file. */
 interface Endpoint {
   readonly id: string;
   readonly name: string;
@@ -35,6 +37,7 @@ interface Endpoint {
   readonly environment?: Readonly<Record<string, string>>;
 }
 
+/** Creates the HTTP API. Every route needs an access token, and each Lambda gets only the actions it uses. */
 export const createReportsApi = (scope: Construct, props: ReportsApiProps): HttpApi => {
   const { stage, table, uploads, workflow, pageOrigin, signIn } = props;
   const api = new HttpApi(scope, "ReportsApi", {
@@ -51,6 +54,7 @@ export const createReportsApi = (scope: Construct, props: ReportsApiProps): Http
     defaultAuthorizationScopes: ACCESS_SCOPES,
   });
 
+  /** Adds a route with its own Lambda, which is returned so that it can get permissions. */
   const addEndpoint = ({ id, name, type, path, environment }: Endpoint): NodejsFunction => {
     const endpoint = createNodeLambda(scope, id, {
       stage,

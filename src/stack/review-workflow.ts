@@ -22,6 +22,7 @@ import { REPORT_PK_PREFIX, REPORT_SORT_KEY, ReportStatus, type Decision } from "
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 
+/** The resources that the workflow's steps use. */
 export interface ReviewWorkflowProps {
   readonly stage: string;
   readonly table: ITable;
@@ -42,6 +43,7 @@ const RETRY = {
 /** Checks an uploaded report, and approves it if it is small or a manager agrees. Input: `{ reportId }`. */
 export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProps): StateMachine => {
   const { stage, table, uploads } = props;
+  /** Creates the Lambda of one step. `name` is also the name of the handler's file. */
   const step = (id: string, name: string, environment: Readonly<Record<string, string>> = {}) =>
     createNodeLambda(scope, id, {
       stage,
@@ -106,6 +108,10 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     .addRetry(RETRY)
     .addCatch(markFailed, onFailure);
 
+  /**
+   * A state that saves the outcome of the automatic checks. A state has one successor, so each
+   * branch needs its own.
+   */
   const save = (id: string, status: ReportStatus, summaryPath: string): TaskStateBase =>
     new LambdaInvoke(scope, id, {
       lambdaFunction: saveResult,
@@ -120,6 +126,7 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
       .addRetry(RETRY)
       .addCatch(markFailed, onFailure);
 
+  /** A state that saves a decision, made by a manager or by the time limit. */
   const saveDecisionAs = (id: string, decision: object): TaskStateBase =>
     new LambdaInvoke(scope, id, {
       lambdaFunction: saveDecision,

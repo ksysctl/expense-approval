@@ -22,6 +22,7 @@ export type ResourceType =
  */
 export type LambdaType = "get" | "post" | "queue" | "step" | "trigger";
 
+/** The parts of a resource's name. */
 export interface ResourceId {
   readonly stage: string;
   readonly name: string;
@@ -36,6 +37,7 @@ const DEFAULT_STAGE = "dev";
 // https://regex101.com/?flavor=javascript&regex=%5E%5Ba-z%5D%5Ba-z0-9%5D%7B0%2C9%7D%24&flags=gm&testString=dev%0Apr42%0ADev%0Amy-stage%0A42
 const STAGE_PATTERN = /^[a-z][a-z0-9]{0,9}$/;
 
+/** The stage from `STAGE`. Throws if it could not be part of a resource name. */
 export const currentStage = (): string => {
   const stage = process.env.STAGE || DEFAULT_STAGE;
   if (!STAGE_PATTERN.test(stage)) {
@@ -48,5 +50,6 @@ export const currentStage = (): string => {
 export const resourceName = ({ stage, name, type }: ResourceId): string =>
   [PREFIX, stage, name, type].join("-");
 
+/** The name of the CloudFormation stack, which the scripts also need to find its outputs. */
 export const stackName = (stage: string): string =>
   resourceName({ stage, name: "expense-approval", type: "stack" });

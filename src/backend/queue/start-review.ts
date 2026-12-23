@@ -12,6 +12,7 @@ const WORKFLOW_ARN = requireEnv("WORKFLOW_ARN");
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const workflows = new SFNClient();
 
+/** Moves the report to `UPLOADED`. Safe to repeat, because SQS can deliver a message twice. */
 const markUploaded = async (reportId: string): Promise<void> => {
   try {
     await client.send(
@@ -36,6 +37,7 @@ const markUploaded = async (reportId: string): Promise<void> => {
   }
 };
 
+/** Starts the review of a report, at most once. */
 const startReview = async (reportId: string): Promise<void> => {
   await markUploaded(reportId);
   try {
@@ -48,6 +50,7 @@ const startReview = async (reportId: string): Promise<void> => {
   }
 };
 
+/** Handles one message, and returns it as a failure if it has to be delivered again. */
 const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly SQSBatchItemFailure[]> => {
   try {
     await Promise.all(parseUploadedKeys(body).map((key) => startReview(reportIdFromKey(key))));
@@ -59,6 +62,7 @@ const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly 
   }
 };
 
+/** Starts a review for every CSV that S3 announces through the queue. */
 export const handler = async (event: Pick<SQSEvent, "Records">): Promise<SQSBatchResponse> => {
   const failures = await Promise.all(event.Records.map(processMessage));
   return { batchItemFailures: failures.flat() };

@@ -8,6 +8,7 @@ import { apiUrl, readOutput } from "./outputs";
 const s3 = createS3Client();
 const Bucket = readOutput(StackOutput.WebBucket);
 
+/** Bundles the page's code with the addresses that are only known after a deploy. */
 const buildScript = async (): Promise<Uint8Array> => {
   const { outputFiles } = await build({
     entryPoints: ["src/web/main.ts"],
@@ -26,6 +27,7 @@ const buildScript = async (): Promise<Uint8Array> => {
   return script.contents;
 };
 
+/** Uploads one file of the page. */
 const publish = async (Key: string, ContentType: string, Body: Uint8Array): Promise<void> => {
   // The names never change, so browsers and CloudFront have to ask for a newer version.
   await s3.send(new PutObjectCommand({ Bucket, Key, ContentType, Body, CacheControl: "no-cache" }));

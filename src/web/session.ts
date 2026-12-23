@@ -1,5 +1,6 @@
 import { isRecord, MANAGERS_GROUP, type User } from "../types";
 
+/** What the page needs to know to sign people in with Cognito. */
 export interface SignInConfig {
   /** Where Cognito serves its sign-in page. */
   readonly loginUrl: string;
@@ -8,6 +9,7 @@ export interface SignInConfig {
   readonly pageUrl: string;
 }
 
+/** The person who is signed in on this tab. */
 export interface Session {
   readonly token: string;
   readonly user: User;
@@ -18,21 +20,26 @@ const PENDING_KEY = "pending-sign-in";
 const RANDOM_BYTES = 32;
 const MS_PER_SECOND = 1000;
 
+/** Encodes bytes as PKCE requires: base64 for URLs, without padding. */
 const toBase64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
+/** Decodes a part of a token. As UTF-8, or names with accents would break. */
 const fromBase64Url = (text: string): string =>
   new TextDecoder().decode(
     Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) => char.charCodeAt(0)),
   );
 
+/** A value that nobody can guess, for the PKCE verifier and the state. */
 const randomText = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(RANDOM_BYTES)));
 
+/** Parses JSON that should be an object. Anything else becomes an empty one. */
 const parseRecord = (json: string): Readonly<Record<string, unknown>> => {
   const value: unknown = JSON.parse(json);
   return isRecord(value) ? value : {};
 };
 
+/** Forgets the token of this tab. The person stays signed in to Cognito. */
 export const clearSession = (): void => sessionStorage.removeItem(TOKEN_KEY);
 
 /**

@@ -12,6 +12,7 @@ import { StackOutput } from "../src/stack";
 import { MANAGERS_GROUP, type User } from "../src/types";
 import { readOutput } from "./outputs";
 
+/** A temporary user, already signed in. */
 export interface TestUser extends User {
   readonly token: string;
 }
@@ -20,6 +21,7 @@ const cognito = new CognitoIdentityProviderClient();
 const UserPoolId = readOutput(StackOutput.UserPoolId);
 const ClientId = readOutput(StackOutput.ClientId);
 
+/** Creates a user with a permanent password, and signs in without the sign-in page. */
 const createUser = async ({ name: Username, isManager }: User): Promise<TestUser> => {
   // The ending has one of each kind of character that Cognito asks for.
   const Password = `${randomBytes(12).toString("base64url")}aA1!`;

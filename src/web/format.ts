@@ -1,5 +1,6 @@
 import { ReportStatus } from "../types";
 
+/** How the page shows a status. The tone picks its color. */
 interface StatusText {
   readonly label: string;
   readonly tone: "good" | "bad" | "wait";
@@ -19,6 +20,8 @@ export const STATUS_TEXT = {
   [ReportStatus.Failed]: { label: "Could not be reviewed", tone: "bad" },
 } as const satisfies Readonly<Record<ReportStatus, StatusText>>;
 
+/** Shows cents as US dollars, such as `$25.50`. */
 export const formatCents = (cents: number): string => dollars.format(cents / CENTS_PER_DOLLAR);
 
+/** Shows an ISO time in the time zone of the browser. */
 export const formatTime = (iso: string): string => dateTime.format(new Date(iso));

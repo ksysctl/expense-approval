@@ -32,8 +32,10 @@ const client = createReportsClient({
   onRefusedToken: clearSession,
 });
 
+/** Replaces the content of the page. */
 const show = (...nodes: readonly Node[]): void => document.querySelector("#view")?.replaceChildren(...nodes);
 
+/** Tells if the person is still on the same view, after waiting for the API. */
 const isOpen = (hash: string): boolean => location.hash === hash;
 
 /** Refreshes until the status is final or the person leaves. */
@@ -52,18 +54,22 @@ const followReport = async (
   if (isOpen(hash)) await followReport(id, onChange, report.status);
 };
 
+/** Opens a report, and keeps it up to date. */
 const showReport = (id: string): Promise<void> => followReport(id, (report) => show(reportDetails(report)));
 
+/** Opens the list of reports that wait for a manager. */
 const showApprovals = async (): Promise<void> => {
   const { hash } = location;
   const reports = await client.listPending();
   if (isOpen(hash)) show(approvalsView(reports));
 };
 
+/** Opens a report for a manager, with the form to decide on it if it is pending. */
 const showDecision = async (id: string): Promise<void> => {
   const { hash } = location;
   const report = await client.view(id);
   if (!isOpen(hash)) return;
+  /** Opens the report's own page, which follows its status. */
   const openReport = (): void => location.assign(`#/reports/${id}`);
   const isOwn = report.employee === readSession()?.user.name;
   const decision = isOwn ? ownReportNote() : decisionForm(client, id, openReport);
@@ -71,6 +77,7 @@ const showDecision = async (id: string): Promise<void> => {
   show(reportDetails(report), ...(report.status === ReportStatus.Pending ? [decision] : []));
 };
 
+/** Opens the form for a new report. */
 const showNew = async (): Promise<void> => show(newReportView(client, (id) => location.assign(`#/reports/${id}`)));
 
 const ROUTES: Readonly<Record<string, (id?: string) => Promise<void>>> = {
@@ -79,9 +86,11 @@ const ROUTES: Readonly<Record<string, (id?: string) => Promise<void>>> = {
   approvals: (id) => (id ? showDecision(id) : showApprovals()),
 };
 
+/** Opens the view with the sign-in button. */
 const showSignIn = (): void =>
   show(signInView(async () => location.assign(await startSignIn(SIGN_IN, location.hash))));
 
+/** Shows what the address asks for, or the sign-in view when nobody is signed in. */
 const openRoute = async (): Promise<void> => {
   const session = readSession();
   const items = session ? menuItems(session.user, () => location.assign(signOut(SIGN_IN))) : [];
@@ -100,6 +109,7 @@ const openRoute = async (): Promise<void> => {
   }
 };
 
+/** Finishes the sign-in when Cognito just sent the person back. Otherwise does nothing. */
 const returnFromSignIn = async (): Promise<void> => {
   const returned = new URLSearchParams(location.search);
   if (!returned.size) return;

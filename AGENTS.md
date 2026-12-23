@@ -34,13 +34,14 @@ is in `PLAN.md` in the local `aws-local` folder. That file is not in git: never 
 - Build one plan step at a time, then stop for review. Give a short summary: what was done, how
   to test it, and what comes next.
 - Commit directly to `master`, one commit per AWS service: `DynamoDB: add the reports table`.
-  Every commit must pass the typecheck and tests on its own. Push only when asked.
+  Every commit must pass the lint, typecheck and tests on its own. Push only when asked.
 - A change includes its tests and its documentation: `README.md`, and `PLAN.md` when a step is
   done or a decision changes.
 
 Before each commit:
 
 ```bash
+npm run lint
 npm run typecheck
 npm test
 ```
@@ -137,11 +138,15 @@ and scripts. Files in `backend/` are Lambda entry points, so they have no `index
 
 ## 9. TypeScript
 
+`npm run lint` (oxlint, `.oxlintrc.json`) checks what it can of these rules. Fix the code instead of
+disabling a rule. If a rule must be disabled, do it for one line, with a comment that says why.
+
 - **Strict Type Safety:** No `any`, `@ts-ignore`, or non-null assertions (`!`). Validate untrusted input (API responses, `JSON.parse`, `process.env`, user payloads) once at the entry boundary. Only use `as` when `satisfies` or type guards cannot apply, and add a comment explaining why the cast is guaranteed safe at runtime.
 - **Functions & Syntax:** Use `const` arrow functions (`export const fn = (params): ReturnType => { ... }`) rather than `function` declarations. Declare explicit return types on all exported functions.
 - **Module Boundaries & Exports:** Organize features into module directories (e.g., `moduleX/`) with an `index.ts` barrel file that explicitly re-exports the module's public functions and types (avoid `export *`). Consumers outside the module must import from the module root (`./moduleX`), never deep-importing internal files (`./moduleX/internal`). Use named exports exclusively (no `export default`).
 - **Immutability & Async:** Use `readonly` properties and `ReadonlyArray` by default. Use `async`/`await` exclusively for promises (no `.then()` or `.catch()` chains).
 - **Single Source of Truth:** Derive types from one canonical source (`as const`, validation schemas, or `typeof`) rather than duplicating literal unions. Use exhaustive lookup tables (`satisfies Record<Key, Value>`) instead of `switch` statements.
 - **State Modeling:** Model mutually exclusive states as discriminated unions with a literal `kind` or `status` field—never bags of optional properties.
-- **Documentation & Regex:** Comments must explain *why* a decision was made, never *what* the code already states. Every regular expression requires a comment with an example match, an example non-match, and a regex tester URL.
+- **JSDoc:** Every class, constructor, method, interface and named function has a `/** ... */` comment, also when it is private, nested or in a test. So does every function that an interface declares; its implementation in an object literal does not repeat it. Anonymous callbacks need none. Say what the signature cannot: the purpose, a limit, what it throws, or why it exists. Do not repeat the name or the types. Add `@param`, `@returns` or `@throws` only when the description is not enough, and never with types.
+- **Other Comments & Regex:** Comments inside the code must explain *why* a decision was made, never *what* the code already states. Every regular expression requires a comment with an example match, an example non-match, and a regex tester URL.
 - **Test Structure:** Always group tests inside a top-level `describe` block named after the function, module, or resource under test (use nested `describe` blocks per function when a file covers multiple functions). Use `test.each` for test cases that differ only in input and expected data.

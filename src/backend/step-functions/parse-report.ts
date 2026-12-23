@@ -11,6 +11,7 @@ const MAX_CSV_BYTES = 100_000;
 
 const s3 = createS3Client();
 
+/** Workflow step: reads the CSV. An invalid file is a result, not an error, so it is not retried. */
 export const handler = async ({ reportId }: { readonly reportId: string }): Promise<ParsedCsv> => {
   const { Body, ContentLength = 0 } = await s3.send(
     new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: uploadKey(reportId) }),

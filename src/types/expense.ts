@@ -6,6 +6,7 @@ export interface ExpenseRow extends Readonly<Record<ExpenseColumn, string>> {
   readonly line: number;
 }
 
+/** A checked expense, as it is saved. */
 export interface Expense extends Omit<ExpenseRow, "amount"> {
   /** Cents, because sums of decimal amounts are not exact in floating point. */
   readonly amountCents: number;

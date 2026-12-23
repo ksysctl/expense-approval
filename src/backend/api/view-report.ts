@@ -18,6 +18,7 @@ const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
+/** `GET /reports/{id}`: returns a report with its expenses and history, to its owner or a manager. */
 export const handler = ({
   pathParameters,
   ...event

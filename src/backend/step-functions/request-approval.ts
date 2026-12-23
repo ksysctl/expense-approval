@@ -2,6 +2,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { approvalKey, requireEnv } from "../../libs";
 
+/** What the workflow sends when it starts to wait for a manager. */
 export interface RequestApprovalInput {
   readonly reportId: string;
   readonly taskToken: string;

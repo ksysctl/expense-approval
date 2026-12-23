@@ -5,6 +5,7 @@ import { HttpStatus, isRecord } from "../types";
 export class RequestError extends Error {
   override readonly name = "RequestError";
 
+  /** Takes the status to answer with, and the message for the caller. */
   constructor(
     readonly status: HttpStatus,
     message: string,
@@ -14,11 +15,13 @@ export class RequestError extends Error {
   }
 }
 
+/** What an endpoint returns, before it becomes an API Gateway response. */
 export interface ApiResult {
   readonly status: HttpStatus;
   readonly body: object;
 }
 
+/** Turns a result into the JSON response that API Gateway expects. */
 const toResponse = ({ status, body }: ApiResult): APIGatewayProxyStructuredResultV2 => ({
   statusCode: status,
   headers: { "content-type": "application/json" },
@@ -38,6 +41,7 @@ export const respond = async (run: () => Promise<ApiResult>): Promise<APIGateway
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
+/** Parses JSON, and blames the caller with a 400 if it is broken. */
 const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
@@ -46,6 +50,7 @@ const parseJson = (text: string): unknown => {
   }
 };
 
+/** Reads the body as a JSON object. API Gateway may deliver it in base64. */
 export const readJsonBody = ({
   body = "",
   isBase64Encoded,
@@ -55,6 +60,7 @@ export const readJsonBody = ({
   return parsed;
 };
 
+/** Reads a trimmed text field, and throws a 400 if it is missing or blank. */
 export const requireText = (source: JsonObject, field: string): string => {
   const value = source[field];
   const text = typeof value === "string" ? value.trim() : "";

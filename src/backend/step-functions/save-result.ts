@@ -3,6 +3,7 @@ import { DynamoDBDocumentClient, TransactWriteCommand } from "@aws-sdk/lib-dynam
 import { expenseKey, reportKey, requireEnv } from "../../libs";
 import { ReportStatus, type ReviewSummary } from "../../types";
 
+/** What the workflow sends after the automatic checks. */
 export interface SaveResultInput {
   readonly reportId: string;
   readonly status: ReportStatus;
@@ -14,6 +15,7 @@ const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
+/** Workflow step: saves the status with the expenses or the errors, all or nothing. */
 export const handler = async ({ reportId, status, summary }: SaveResultInput): Promise<void> => {
   const { expenses, detail } =
     summary.kind === "valid"

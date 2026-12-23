@@ -11,11 +11,13 @@ import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3"
 import type { Construct } from "constructs";
 import { resourceName } from "./naming";
 
+/** Where the page is deployed. */
 export interface WebPageProps {
   readonly stage: string;
   readonly localEndpoint?: string;
 }
 
+/** What the rest of the stack needs to know about the page. */
 export interface WebPage {
   readonly bucket: Bucket;
   /** The page's address, as browsers send it in the Origin header. */
@@ -35,6 +37,7 @@ const serveLocally = (distribution: Distribution, name: string, endpoint: string
   return `http://${host}:${new URL(endpoint).port}`;
 };
 
+/** Creates the private bucket for the page, and the CloudFront distribution that serves it. */
 export const createWebPage = (scope: Construct, { stage, localEndpoint }: WebPageProps): WebPage => {
   const { account } = Stack.of(scope);
   const name = resourceName({ stage, name: "expenses", type: "web" });

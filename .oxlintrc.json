@@ -1,0 +1,86 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise"],
+  // The built-in jsdoc rules cannot require a comment, so the original ESLint plugin does it.
+  "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+  "ignorePatterns": ["cdk.out", "node_modules"],
+  "rules": {
+    // Type safety
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/explicit-module-boundary-types": "error",
+    "typescript/consistent-type-definitions": ["error", "interface"],
+    "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports" }],
+
+    // Functions and control flow
+    "eslint/func-style": ["error", "expression"],
+    "eslint/no-param-reassign": "error",
+    "eslint/no-nested-ternary": "error",
+    "eslint/eqeqeq": "error",
+    "eslint/prefer-const": "error",
+    "eslint/no-var": "error",
+
+    // Promises
+    "typescript/no-floating-promises": "error",
+    // Async event listeners and test callbacks are fine: they handle their own errors.
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "arguments": false } }],
+    "promise/prefer-await-to-then": "error",
+
+    // Modules
+    "import/no-default-export": "error",
+
+    // Comments
+    "jsdoc-js/require-jsdoc": [
+      "error",
+      {
+        "enableFixer": false,
+        "checkConstructors": true,
+        "require": {
+          "ClassDeclaration": true,
+          "ClassExpression": true,
+          "FunctionDeclaration": true,
+          "MethodDefinition": true
+        },
+        // Named functions, interfaces and their methods. A function inside an object literal is
+        // documented where its interface declares it, and an anonymous callback needs no comment.
+        "contexts": [
+          "VariableDeclarator > ArrowFunctionExpression",
+          "VariableDeclarator > FunctionExpression",
+          "PropertyDefinition > ArrowFunctionExpression",
+          "TSInterfaceDeclaration",
+          "TSMethodSignature",
+          "TSPropertySignature[typeAnnotation.typeAnnotation.type='TSFunctionType']"
+        ]
+      }
+    ],
+    "jsdoc-js/require-description": ["error", { "contexts": ["any"] }],
+    "jsdoc-js/check-param-names": "error",
+    "jsdoc-js/check-tag-names": "error",
+    "jsdoc-js/no-types": "error"
+  }  ,
+  "overrides": [
+    {
+      "files": ["src/web/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["**/libs", "**/libs/**", "**/stack", "**/stack/**", "**/backend/**", "**/types/*"], "message": "The page imports only from types/, through its index.ts: the rest pulls in server packages." }] }
+        ]
+      }
+    },
+    {
+      "files": ["src/**", "scripts/**", "test/**"],
+      "excludeFiles": ["src/web/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["**/libs/*", "**/stack/*", "**/types/*"], "message": "Import a module through its index.ts." }] }
+        ]
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { Construct } from "constructs";
 import { resourceName, type LambdaType } from "./naming";
 
+/** What differs between the app's Lambdas. */
 export interface NodeLambdaProps {
   readonly stage: string;
   readonly name: string;

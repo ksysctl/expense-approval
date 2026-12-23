@@ -4,6 +4,7 @@ import { DynamoDBDocumentClient, TransactWriteCommand } from "@aws-sdk/lib-dynam
 import { approvalKey, historyKey, reportKey, requireEnv } from "../../libs";
 import { ReportStatus, type Decision } from "../../types";
 
+/** What the workflow sends after a manager decided, or after the time limit. */
 export interface SaveDecisionInput {
   readonly reportId: string;
   readonly decision: Decision;
@@ -20,6 +21,7 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const requestToken = (reportId: string): string =>
   createHash("sha256").update(`decision:${reportId}`).digest("hex").slice(0, MAX_TOKEN_LENGTH);
 
+/** Workflow step: saves the decision in the report and its history, and drops the used task token. */
 export const handler = async ({ reportId, decision }: SaveDecisionInput): Promise<void> => {
   await client.send(
     new TransactWriteCommand({

@@ -8,9 +8,11 @@ import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus,
 import { apiUrl, readOutput } from "./outputs";
 import { withTestUsers, type TestUser } from "./test-users";
 
+/** Calls a GET endpoint as this user. */
 const get = (user: TestUser, path: string): Promise<Response> =>
   fetch(`${apiUrl()}${path}`, { headers: { authorization: `Bearer ${user.token}` } });
 
+/** Calls a POST endpoint as this user, with a JSON body. */
 const post = (user: TestUser, path: string, body: object): Promise<Response> =>
   fetch(`${apiUrl()}${path}`, {
     method: "POST",
@@ -27,6 +29,7 @@ const IN_PROGRESS: readonly ReportStatus[] = [ReportStatus.AwaitingUpload, Repor
 
 const HEADER = EXPENSE_COLUMNS.join();
 
+/** Reads a report's items straight from the table, to check what the API does not show. */
 const readItems = async (id: string): Promise<ReadonlyArray<Readonly<Record<string, unknown>>>> => {
   const { Items = [] }: { readonly Items?: ReadonlyArray<Readonly<Record<string, unknown>>> } = await table.send(
     new QueryCommand({
@@ -39,6 +42,7 @@ const readItems = async (id: string): Promise<ReadonlyArray<Readonly<Record<stri
   return Items.map(({ pk: _pk, sk: _sk, ...item }) => item);
 };
 
+/** Polls until the report has the status. Fails early when it reached another final one. */
 const waitForStatus = async (
   id: string,
   status: ReportStatus,
@@ -53,6 +57,7 @@ const waitForStatus = async (
   return waitForStatus(id, status, inProgress, attempts - 1);
 };
 
+/** Creates a report, and checks that the answer and the table agree. */
 const createReport = async (
   user: TestUser,
   title: string,
@@ -95,6 +100,7 @@ const reviews = [
   },
 ] as const;
 
+/** Uploads one sample CSV, and checks the outcome of its automatic review. */
 const checkReview = async (
   employee: TestUser,
   { title, lines, status, result, expenses }: (typeof reviews)[number],
@@ -109,6 +115,7 @@ const checkReview = async (
   console.log(`ok: ${title} -> ${status}`);
 };
 
+/** Reads an endpoint that must succeed, and returns its JSON object. */
 const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
   const response = await get(user, path);
   const body: unknown = await response.json();
@@ -117,6 +124,7 @@ const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
   return body;
 };
 
+/** Looks for the report where a manager would: in the list of pending ones. */
 const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean> => {
   const { reports } = await getJson(manager, `/reports?status=${ReportStatus.Pending}`);
   assert(Array.isArray(reports));
@@ -140,6 +148,7 @@ const createLargeReport = async (user: TestUser, title: string): Promise<string>
   return id;
 };
 
+/** Follows a large report through a manager's decision, which must count only once. */
 const checkDecision = async (
   employee: TestUser,
   manager: TestUser,
@@ -165,6 +174,7 @@ const checkDecision = async (
   console.log(`ok: a manager decides -> ${decision}`);
 };
 
+/** Checks every rule about who may view, list and decide. */
 const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUser): Promise<void> => {
   const [id, ownId] = await Promise.all([
     createLargeReport(employee, "Access"),
@@ -196,6 +206,7 @@ const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUse
   console.log("ok: everyone can do only what their role allows");
 };
 
+/** Checks that the page is served, and that CORS lets it call the API and upload. */
 const checkPage = async (employee: TestUser): Promise<void> => {
   const pageUrl = readOutput(StackOutput.PageUrl);
   const files = await Promise.all(["/", "/main.js", "/style.css"].map((path) => fetch(`${pageUrl}${path}`)));
@@ -224,6 +235,7 @@ const checkPage = async (employee: TestUser): Promise<void> => {
   console.log("ok: the page is served, and may call the API and upload");
 };
 
+/** Checks that the caller's mistakes get a clear status instead of a 500. */
 const checkBadRequests = async (employee: TestUser): Promise<void> => {
   const { status: missingStatus } = await get(employee, "/reports/no-such-report");
   assert.equal(missingStatus, HttpStatus.NotFound);

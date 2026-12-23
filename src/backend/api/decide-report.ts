@@ -33,14 +33,17 @@ const TASK_CLOSED_ERRORS = [InvalidToken, TaskDoesNotExist, TaskTimedOut] as con
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const workflows = new SFNClient();
 
+/** Reads one item with strong consistency, so a decision never relies on old data. */
 const readItem = async (Key: ItemKey): Promise<JsonObject | undefined> => {
   const { Item } = await client.send(new GetCommand({ TableName: TABLE_NAME, Key, ConsistentRead: true }));
   return Item;
 };
 
+/** The 409 for a report that is not pending, or that somebody else just decided on. */
 const notWaiting = (cause?: unknown): RequestError =>
   new RequestError(HttpStatus.Conflict, "the report is not waiting for a decision", { cause });
 
+/** Hands the decision to the waiting workflow. Throws a 409 if it no longer waits. */
 const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<void> => {
   try {
     await workflows.send(new SendTaskSuccessCommand({ taskToken, output: JSON.stringify(decision) }));
@@ -49,6 +52,7 @@ const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<vo
   }
 };
 
+/** `POST /reports/{id}/decision`: lets a manager decide on another person's pending report. */
 export const handler = ({
   pathParameters,
   ...event

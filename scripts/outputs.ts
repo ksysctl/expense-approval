@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { isRecord } from "../src/types";
 import { currentStage, stackName, StackOutput } from "../src/stack";
 
+/** Reads a value that the last deploy of the current stage wrote to its outputs file. */
 export const readOutput = (name: StackOutput): string => {
   const stage = currentStage();
   const file = `cdk-outputs.${stage}.json`;

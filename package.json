@@ -12,6 +12,7 @@
     "redrive": "scripts/with-target.sh tsx scripts/redrive.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings",
     "synth": "cdk synth --quiet"
   },
   "dependencies": {
@@ -31,6 +32,9 @@
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1",
     "esbuild": "^0.28.2",
+    "eslint-plugin-jsdoc": "^65.9.3",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
