@@ -8,10 +8,12 @@ import {
   createS3Client,
   parseNewReport,
   readJsonBody,
+  readUser,
   requireEnv,
   respond,
   toReportItem,
   uploadKey,
+  type SignedInEvent,
 } from "../../libs";
 import { HttpStatus, ReportStatus, type Report } from "../../types";
 
@@ -30,12 +32,12 @@ const signUploadUrl = (reportId: string): Promise<string> =>
   });
 
 export const handler = (
-  event: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded">,
+  event: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded"> & SignedInEvent,
 ): Promise<APIGatewayProxyStructuredResultV2> =>
   respond(async () => {
     const report: Report = {
       id: randomUUID(),
-      ...parseNewReport(readJsonBody(event)),
+      ...parseNewReport(readJsonBody(event), readUser(event).name),
       status: ReportStatus.AwaitingUpload,
       createdAt: new Date().toISOString(),
     };

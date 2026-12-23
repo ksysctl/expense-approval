@@ -67,6 +67,7 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 | Lambda that reads a queue | `queue`         | `ea-dev-start-review-queue`     |
 | Workflow step Lambda      | `step`          | `ea-dev-parse-report-step`      |
 | CloudFront distribution   | `web`           | `ea-dev-expenses-web`           |
+| Cognito user pool         | `pool`          | `ea-dev-users-pool`             |
 | Event or scheduled Lambda | `trigger`       | `ea-dev-<name>-trigger`         |
 | Anything else             | what it is      | `ea-dev-reports-table`          |
 | CloudFormation stack      | `stack`         | `ea-dev-expense-approval-stack` |
@@ -111,7 +112,9 @@ and scripts. Files in `backend/` are Lambda entry points, so they have no `index
 - MiniStack may not show IAM mistakes. Assert permissions in `test/stack/`.
 - Never commit secrets, and never log them, tokens or presigned URLs.
 - Buckets block public access. Clients upload through short-lived presigned URLs.
-- The API has no authentication yet. Say so whenever a deploy to real AWS comes up.
+- Every route needs an access token; API Gateway checks it. The Lambda checks the role and the owner
+  with the helpers in `src/libs/users.ts`. Hiding a button on the page protects nothing.
+- Names of people come from the token, never from a request body.
 
 **Lambda**
 - One handler per file in `src/backend/<group>/`. Keep parsing and rules in plain functions in

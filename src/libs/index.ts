@@ -15,3 +15,4 @@ export {
 } from "./reports";
 export { createS3Client } from "./s3";
 export { parseUploadedKeys, reportIdFromKey, uploadKey } from "./uploads";
+export { canView, readUser, requireManager, type SignedInEvent } from "./users";

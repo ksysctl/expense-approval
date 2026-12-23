@@ -1,7 +1,16 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { reportKey, RequestError, requireEnv, respond, toReportView } from "../../libs";
+import {
+  canView,
+  readUser,
+  reportKey,
+  RequestError,
+  requireEnv,
+  respond,
+  toReportView,
+  type SignedInEvent,
+} from "../../libs";
 import { HttpStatus } from "../../types";
 
 // Read at startup, so a badly configured function fails before it accepts a request.
@@ -11,8 +20,10 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
 export const handler = ({
   pathParameters,
-}: Pick<APIGatewayProxyEventV2, "pathParameters">): Promise<APIGatewayProxyStructuredResultV2> =>
+  ...event
+}: Pick<APIGatewayProxyEventV2, "pathParameters"> & SignedInEvent): Promise<APIGatewayProxyStructuredResultV2> =>
   respond(async () => {
+    const user = readUser(event);
     // One page is enough: a report has at most 99 expenses, far below DynamoDB's 1 MB per page.
     const { Items = [] } = await client.send(
       new QueryCommand({
@@ -23,6 +34,7 @@ export const handler = ({
       }),
     );
     const report = toReportView(Items);
-    if (!report) throw new RequestError(HttpStatus.NotFound, "there is no such report");
+    // The same answer for another person's report, so nobody can find out which ones exist.
+    if (!report || !canView(user, report)) throw new RequestError(HttpStatus.NotFound, "there is no such report");
     return { status: HttpStatus.Ok, body: report };
   });

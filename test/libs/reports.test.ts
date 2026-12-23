@@ -14,17 +14,17 @@ import { HttpStatus, ReportStatus, type Report } from "../../src/types";
 describe("reports", () => {
   describe("parseNewReport", () => {
     test("trims the text and drops unknown fields", () => {
-      expect(parseNewReport({ employee: " ana ", title: "Trip", status: "APPROVED" })).toEqual({
+      expect(parseNewReport({ employee: "eva", title: " Trip ", status: "APPROVED" }, "ana")).toEqual({
         employee: "ana",
         title: "Trip",
       });
     });
 
     test.each([
-      { name: "no employee", body: { title: "Trip" }, error: '"employee" must be a non-empty string' },
-      { name: "blank title", body: { employee: "ana", title: " " }, error: '"title" must be a non-empty string' },
+      { name: "no title", body: {}, error: '"title" must be a non-empty string' },
+      { name: "a blank title", body: { title: " " }, error: '"title" must be a non-empty string' },
     ])("rejects $name", ({ body, error }) => {
-      expect(() => parseNewReport(body)).toThrow(new RequestError(HttpStatus.BadRequest, error));
+      expect(() => parseNewReport(body, "ana")).toThrow(new RequestError(HttpStatus.BadRequest, error));
     });
   });
 
@@ -43,7 +43,7 @@ describe("reports", () => {
   });
 
   describe("toReportView", () => {
-    const report = { ...reportKey("42"), id: "42", status: "PENDING" };
+    const report = { ...reportKey("42"), id: "42", employee: "ana", status: "PENDING" };
 
     test("groups the items, without their keys or the task token", () => {
       const items = [
@@ -54,6 +54,7 @@ describe("reports", () => {
       ];
       expect(toReportView(items)).toEqual({
         id: "42",
+        employee: "ana",
         status: "PENDING",
         expenses: [{ line: 2 }],
         history: [{ by: "luis" }],

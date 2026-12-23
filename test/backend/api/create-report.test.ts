@@ -2,6 +2,7 @@ import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/create-report";
 import { isRecord } from "../../../src/types";
+import { signedInAs } from "./signed-in-as";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
@@ -17,7 +18,7 @@ vi.hoisted(() => {
 
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
 
-const VALID_BODY = JSON.stringify({ employee: " ana ", title: "Trip" });
+const VALID_BODY = JSON.stringify({ employee: "somebody-else", title: " Trip " });
 
 describe("create-report handler", () => {
   beforeEach(() => {
@@ -28,8 +29,8 @@ describe("create-report handler", () => {
     send.mockReset();
   });
 
-  test("saves the report and returns it without table keys", async () => {
-    const result = await handler({ body: VALID_BODY, isBase64Encoded: false });
+  test("saves the report under the signed-in name, and returns it without table keys", async () => {
+    const result = await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") });
 
     expect(result.statusCode).toBe(201);
     const report: unknown = JSON.parse(result.body ?? "");
@@ -51,7 +52,7 @@ describe("create-report handler", () => {
   });
 
   test("returns a link that uploads only this report's CSV, for 15 minutes", async () => {
-    const result = await handler({ body: VALID_BODY, isBase64Encoded: false });
+    const result = await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") });
 
     const report: unknown = JSON.parse(result.body ?? "");
     assert(isRecord(report) && typeof report.uploadUrl === "string");
@@ -64,20 +65,20 @@ describe("create-report handler", () => {
   });
 
   test("does not save the link, which is a credential", async () => {
-    await handler({ body: VALID_BODY, isBase64Encoded: false });
+    await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") });
     expect(send.mock.calls[0]?.[0].input).not.toHaveProperty("Item.uploadUrl");
   });
 
   test("accepts a base64 body, as API Gateway sends for some content types", async () => {
     const body = Buffer.from(VALID_BODY).toString("base64");
-    expect((await handler({ body, isBase64Encoded: true })).statusCode).toBe(201);
+    expect((await handler({ body, isBase64Encoded: true, ...signedInAs("ana") })).statusCode).toBe(201);
   });
 
   test("rejects an invalid report and saves nothing", async () => {
-    const result = await handler({ body: '{"title":"Trip"}', isBase64Encoded: false });
+    const result = await handler({ body: '{"employee":"ana"}', isBase64Encoded: false, ...signedInAs("ana") });
 
     expect(result.statusCode).toBe(400);
-    expect(JSON.parse(result.body ?? "")).toEqual({ error: '"employee" must be a non-empty string' });
+    expect(JSON.parse(result.body ?? "")).toEqual({ error: '"title" must be a non-empty string' });
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -85,6 +86,6 @@ describe("create-report handler", () => {
     send.mockImplementation(async () => {
       throw new Error("table is down");
     });
-    await expect(handler({ body: VALID_BODY, isBase64Encoded: false })).rejects.toThrow("table is down");
+    await expect(handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") })).rejects.toThrow("table is down");
   });
 });

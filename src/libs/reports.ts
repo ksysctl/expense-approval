@@ -17,8 +17,8 @@ export interface ItemKey {
 
 const LINE_DIGITS = 6;
 
-export const parseNewReport = (body: JsonObject): NewReport => ({
-  employee: requireText(body, "employee"),
+export const parseNewReport = (body: JsonObject, employee: string): NewReport => ({
+  employee,
   title: requireText(body, "title"),
 });
 
@@ -46,13 +46,14 @@ export const toReportItem = (report: Report): ReportItem => ({ ...reportKey(repo
 export const withoutKeys = ({ pk: _pk, sk: _sk, ...item }: JsonObject): JsonObject => item;
 
 /** Only known items: the approval item holds a token that must not leave the backend. */
-export const toReportView = (items: readonly JsonObject[]): JsonObject | undefined => {
+export const toReportView = (items: readonly JsonObject[]): (JsonObject & Pick<Report, "employee">) | undefined => {
   const report = items.find(({ sk }) => sk === REPORT_SORT_KEY);
   const withPrefix = (prefix: string): readonly JsonObject[] =>
     items.filter(({ sk }) => String(sk).startsWith(prefix)).map(withoutKeys);
   return (
     report && {
       ...withoutKeys(report),
+      employee: String(report.employee),
       expenses: withPrefix(EXPENSE_SK_PREFIX),
       history: withPrefix(HISTORY_SK_PREFIX),
     }

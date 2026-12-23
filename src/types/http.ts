@@ -3,6 +3,8 @@ export const HttpStatus = {
   Created: 201,
   Accepted: 202,
   BadRequest: 400,
+  Unauthorized: 401,
+  Forbidden: 403,
   NotFound: 404,
   Conflict: 409,
 } as const;

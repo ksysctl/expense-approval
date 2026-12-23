@@ -12,12 +12,15 @@ import {
   approvalKey,
   parseDecision,
   readJsonBody,
+  readUser,
   reportKey,
   RequestError,
   requireEnv,
+  requireManager,
   respond,
   type ItemKey,
   type JsonObject,
+  type SignedInEvent,
 } from "../../libs";
 import { HttpStatus, type Decision } from "../../types";
 
@@ -49,15 +52,18 @@ const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<vo
 export const handler = ({
   pathParameters,
   ...event
-}: Pick<
-  APIGatewayProxyEventV2,
-  "body" | "isBase64Encoded" | "pathParameters"
->): Promise<APIGatewayProxyStructuredResultV2> =>
+}: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded" | "pathParameters"> &
+  SignedInEvent): Promise<APIGatewayProxyStructuredResultV2> =>
   respond(async () => {
+    const user = readUser(event);
+    requireManager(user);
     const id = pathParameters?.id ?? "";
-    const decision = parseDecision(readJsonBody(event), new Date().toISOString());
+    const decision = parseDecision(readJsonBody(event), { by: user.name, at: new Date().toISOString() });
     const [report, approval] = await Promise.all([readItem(reportKey(id)), readItem(approvalKey(id))]);
     if (!report) throw new RequestError(HttpStatus.NotFound, "there is no such report");
+    if (report.employee === user.name) {
+      throw new RequestError(HttpStatus.Forbidden, "another manager must decide on your own report");
+    }
     if (typeof approval?.taskToken !== "string") throw notWaiting();
     // Step Functions accepts a token once, so of two managers deciding together only one wins.
     await resumeWorkflow(approval.taskToken, decision);

@@ -2,6 +2,7 @@ import { SFNClient, TaskTimedOut } from "@aws-sdk/client-sfn";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { handler } from "../../../src/backend/api/decide-report";
+import { signedInAs } from "./signed-in-as";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
@@ -13,8 +14,9 @@ const resume = vi.spyOn(SFNClient.prototype, "send");
 
 const EVENT = {
   pathParameters: { id: "42" },
-  body: '{"decision":"APPROVED","manager":"luis"}',
+  body: '{"decision":"APPROVED","manager":"somebody-else"}',
   isBase64Encoded: false,
+  ...signedInAs("luis", "managers"),
 };
 
 type StoredItems = Readonly<Record<string, object>>;
@@ -27,7 +29,7 @@ const storeItems = (items: StoredItems): void => {
 
 describe("decide-report handler", () => {
   beforeEach(() => {
-    storeItems({ META: { id: "42" }, APPROVAL: { taskToken: "token" } });
+    storeItems({ META: { id: "42", employee: "ana" }, APPROVAL: { taskToken: "token" } });
     resume.mockImplementation(async () => ({}));
   });
 
@@ -53,6 +55,14 @@ describe("decide-report handler", () => {
   ])("refuses $name with $statusCode", async ({ items, statusCode }) => {
     storeItems(items);
     expect((await handler(EVENT)).statusCode).toBe(statusCode);
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { name: "an employee", user: signedInAs("ana") },
+    { name: "a manager's own report", user: signedInAs("ana", "managers") },
+  ])("refuses $name with 403", async ({ user }) => {
+    expect((await handler({ ...EVENT, ...user })).statusCode).toBe(403);
     expect(resume).not.toHaveBeenCalled();
   });
 

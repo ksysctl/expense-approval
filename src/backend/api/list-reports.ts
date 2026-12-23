@@ -1,7 +1,7 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { RequestError, requireEnv, respond, withoutKeys } from "../../libs";
+import { readUser, RequestError, requireEnv, requireManager, respond, withoutKeys, type SignedInEvent } from "../../libs";
 import { HttpStatus, ReportStatus, STATUS_INDEX } from "../../types";
 
 // Read at startup, so a badly configured function fails before it accepts a request.
@@ -14,8 +14,10 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
 export const handler = ({
   queryStringParameters,
-}: Pick<APIGatewayProxyEventV2, "queryStringParameters">): Promise<APIGatewayProxyStructuredResultV2> =>
+  ...event
+}: Pick<APIGatewayProxyEventV2, "queryStringParameters"> & SignedInEvent): Promise<APIGatewayProxyStructuredResultV2> =>
   respond(async () => {
+    requireManager(readUser(event));
     const status = STATUSES.find((known) => known === queryStringParameters?.status);
     if (!status) throw new RequestError(HttpStatus.BadRequest, `"status" must be one of: ${STATUSES.join(", ")}`);
     // Oldest first, so those that waited longest are never the ones cut off by the limit.
