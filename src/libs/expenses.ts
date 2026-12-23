@@ -51,6 +51,7 @@ const readRecords = (text: string): ReadonlyArray<readonly string[]> =>
  */
 const toRow = (record: readonly string[]): ExpenseRow => {
   const [line, date = "", category = "", description = "", amount = ""] = record;
+
   return { line: Number(line), date, category, description, amount };
 };
 
@@ -71,10 +72,12 @@ export const parseExpenseCsv = (text: string): ParsedCsv => {
     if (records.length > MAX_EXPENSES) {
       return invalid(`the file has ${records.length} expenses, and the limit is ${MAX_EXPENSES}`);
     }
+
     return { kind: "valid", rows: records.map(toRow) };
   } catch (err) {
     // The employee's mistake, not ours: a retry would fail in the same way.
     if (err instanceof CsvError) return invalid(err.message);
+
     throw err;
   }
 };
@@ -87,6 +90,7 @@ export const parseExpenseCsv = (text: string): ParsedCsv => {
  */
 const isDate = (text: string): boolean => {
   const date = new Date(`${text}T00:00:00Z`);
+
   // Comparing back rejects days that do not exist, which Date may move to the next month.
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, ISO_DATE_LENGTH) === text;
 };
@@ -115,6 +119,7 @@ export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
     [amountCents > 0, "amount must be more than 0, like 25.50"],
   ];
   const errors = rules.filter(([passed]) => !passed).map(([, error]) => `line ${row.line}: ${error}`);
+
   return errors.length ? invalid(...errors) : { kind: "valid", expense: { ...row, amountCents } };
 };
 
@@ -127,6 +132,8 @@ export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
 export const summarizeChecks = (checks: readonly ExpenseCheck[]): ReviewSummary => {
   const errors = checks.flatMap((check) => (check.kind === "invalid" ? check.errors : []));
   if (errors.length) return invalid(...errors);
+
   const expenses = checks.flatMap((check) => (check.kind === "valid" ? [check.expense] : []));
+
   return { kind: "valid", expenses, totalCents: expenses.reduce((total, { amountCents }) => total + amountCents, 0) };
 };

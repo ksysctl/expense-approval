@@ -16,6 +16,7 @@ const readStates = (): Readonly<Record<string, unknown>> => {
   const parts: ReadonlyArray<unknown> = machine?.Properties.DefinitionString["Fn::Join"][1];
   const definition: unknown = JSON.parse(parts.map((part) => (typeof part === "string" ? part : "ref")).join(""));
   assert(isRecord(definition) && isRecord(definition.States));
+
   return definition.States;
 };
 

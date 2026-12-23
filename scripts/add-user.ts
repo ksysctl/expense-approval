@@ -22,5 +22,6 @@ await cognito.send(new AdminCreateUserCommand({ UserPoolId, Username, TemporaryP
 if (values.manager) {
   await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId, Username, GroupName: MANAGERS_GROUP }));
 }
+
 console.log(`Added ${Username}${values.manager ? " as a manager" : ""}`);
 console.log(`Temporary password, to change at the first sign-in: ${TemporaryPassword}`);

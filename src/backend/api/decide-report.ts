@@ -41,6 +41,7 @@ const workflows = new SFNClient();
  */
 const readItem = async (Key: ItemKey): Promise<JsonObject | undefined> => {
   const { Item } = await client.send(new GetCommand({ TableName: TABLE_NAME, Key, ConsistentRead: true }));
+
   return Item;
 };
 
@@ -92,8 +93,10 @@ export const handler = ({
       throw new RequestError(HttpStatus.Forbidden, "another manager must decide on your own report");
     }
     if (typeof approval?.taskToken !== "string") throw notWaiting();
+
     // Step Functions accepts a token once, so of two managers deciding together only one wins.
     await resumeWorkflow(approval.taskToken, decision);
+
     // The workflow saves the decision, so the report's status changes a moment after this.
     return { status: HttpStatus.Accepted, body: { id, ...decision } };
   });

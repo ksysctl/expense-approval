@@ -56,6 +56,7 @@ const randomText = (): string => toBase64Url(crypto.getRandomValues(new Uint8Arr
  */
 const parseRecord = (json: string): Readonly<Record<string, unknown>> => {
   const value: unknown = JSON.parse(json);
+
   return isRecord(value) ? value : {};
 };
 
@@ -72,8 +73,10 @@ export const readSession = (): Session | undefined => {
   const token = sessionStorage.getItem(TOKEN_KEY);
   const [, payload] = token?.split(".") ?? [];
   if (!token || !payload) return undefined;
+
   const { username, exp, "cognito:groups": groups } = parseRecord(fromBase64Url(payload));
   if (typeof username !== "string" || typeof exp !== "number" || exp * MS_PER_SECOND <= Date.now()) return undefined;
+
   return { token, user: { name: username, isManager: Array.isArray(groups) && groups.includes(MANAGERS_GROUP) } };
 };
 
@@ -98,6 +101,7 @@ export const startSignIn = async ({ loginUrl, clientId, pageUrl }: SignInConfig,
     code_challenge: toBase64Url(challenge),
     code_challenge_method: "S256",
   });
+
   return `${loginUrl}/oauth2/authorize?${query}`;
 };
 
@@ -120,6 +124,7 @@ export const finishSignIn = async (
   if (!code || typeof verifier !== "string" || returned.get("state") !== state) {
     throw new Error("The sign-in did not finish. Try again.");
   }
+
   const response = await fetch(`${loginUrl}/oauth2/token`, {
     method: "POST",
     body: new URLSearchParams({
@@ -132,7 +137,9 @@ export const finishSignIn = async (
   });
   const { access_token: token } = parseRecord(await response.text());
   if (!response.ok || typeof token !== "string") throw new Error("The sign-in did not finish. Try again.");
+
   sessionStorage.setItem(TOKEN_KEY, token);
+
   return typeof hash === "string" ? hash : "";
 };
 
@@ -144,5 +151,6 @@ export const finishSignIn = async (
  */
 export const signOut = ({ loginUrl, clientId, pageUrl }: SignInConfig): string => {
   clearSession();
+
   return `${loginUrl}/logout?${new URLSearchParams({ client_id: clientId, logout_uri: pageUrl })}`;
 };

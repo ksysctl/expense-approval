@@ -58,6 +58,7 @@ const readItems = async (id: string): Promise<ReadonlyArray<Readonly<Record<stri
       ConsistentRead: true,
     }),
   );
+
   return Items.map(({ pk: _pk, sk: _sk, ...item }) => item);
 };
 
@@ -79,9 +80,11 @@ const waitForStatus = async (
 ): Promise<void> => {
   const report = (await readItems(id)).find((item) => item.id === id);
   if (report?.status === status) return;
+
   const canChange = inProgress.some((current) => current === report?.status);
   assert(attempts && canChange, `report is ${String(report?.status)}, expected ${status}`);
   await setTimeout(POLL_INTERVAL_MS);
+
   return waitForStatus(id, status, inProgress, attempts - 1);
 };
 
@@ -106,6 +109,7 @@ const createReport = async (
   assert(typeof report.id === "string" && typeof uploadUrl === "string", "the response has no id or uploadUrl");
   assert.equal(report.employee, user.name);
   assert.deepEqual(await readItems(report.id), [report]);
+
   return { id: report.id, uploadUrl };
 };
 
@@ -167,6 +171,7 @@ const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
   const body: unknown = await response.json();
   assert.equal(response.status, HttpStatus.Ok, JSON.stringify(body));
   assert(isRecord(body));
+
   return body;
 };
 
@@ -180,6 +185,7 @@ const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
 const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean> => {
   const { reports } = await getJson(manager, `/reports?status=${ReportStatus.Pending}`);
   assert(Array.isArray(reports));
+
   return reports.some((report) => isRecord(report) && report.id === id);
 };
 
@@ -195,8 +201,10 @@ const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean
 const decide = async (manager: TestUser, id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
   const { status } = await post(manager, `/reports/${id}/decision`, body);
   if (status === HttpStatus.Accepted) return;
+
   assert(attempts && status === HttpStatus.Conflict, `the decision got ${status}`);
   await setTimeout(POLL_INTERVAL_MS);
+
   return decide(manager, id, body, attempts - 1);
 };
 
@@ -211,6 +219,7 @@ const createLargeReport = async (user: TestUser, title: string): Promise<string>
   const { id, uploadUrl } = await createReport(user, title);
   await fetch(uploadUrl, { method: "PUT", body: `${HEADER}\n2026-12-02,hotel,Lima,900` });
   await waitForStatus(id, ReportStatus.Pending);
+
   return id;
 };
 

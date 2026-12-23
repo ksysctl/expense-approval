@@ -42,6 +42,7 @@ const beginSignIn = async (): Promise<URLSearchParams> =>
 const signInWith = async (token: string): Promise<string> => {
   const state = (await beginSignIn()).get("state") ?? "";
   answer({ access_token: token });
+
   return finishSignIn(CONFIG, new URLSearchParams({ code: "code", state }));
 };
 

@@ -37,9 +37,11 @@ export interface WebPage {
 const serveLocally = (distribution: Distribution, name: string, endpoint: string): string => {
   const { defaultChild } = distribution.node;
   if (!(defaultChild instanceof CfnDistribution)) throw new Error("the distribution has no CloudFormation resource");
+
   const host = `${name}.localhost`;
   // CDK only accepts an alias with a certificate, as AWS does.
   defaultChild.addPropertyOverride("DistributionConfig.Aliases", [host]);
+
   return `http://${host}:${new URL(endpoint).port}`;
 };
 

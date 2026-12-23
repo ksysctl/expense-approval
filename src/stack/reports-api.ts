@@ -80,6 +80,7 @@ export const createReportsApi = (scope: Construct, props: ReportsApiProps): Http
       methods: [METHODS[type]],
       integration: new HttpLambdaIntegration(`${id}Integration`, endpoint),
     });
+
     return endpoint;
   };
 

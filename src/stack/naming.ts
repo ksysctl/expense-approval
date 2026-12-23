@@ -48,6 +48,7 @@ export const currentStage = (): string => {
   if (!STAGE_PATTERN.test(stage)) {
     throw new Error(`STAGE "${stage}" must be 1 to 10 lowercase letters or digits, starting with a letter`);
   }
+
   return stage;
 };
 

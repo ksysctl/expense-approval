@@ -2,7 +2,11 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],
   // The built-in jsdoc rules cannot require a comment, so the original ESLint plugin does it.
-  "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
+  // Oxlint has no built-in rule for blank lines between statements either.
+  "jsPlugins": [
+    { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
+    { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }
+  ],
   "categories": { "correctness": "error" },
   "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
   "ignorePatterns": ["cdk.out", "node_modules"],
@@ -28,6 +32,15 @@
     "eslint/eqeqeq": "error",
     "eslint/prefer-const": "error",
     "eslint/no-var": "error",
+
+    // Blank lines after an "if" or any other block, and before a "return". Checks in a row may
+    // stay together.
+    "stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": ["if", "block-like"], "next": "*" },
+      { "blankLine": "always", "prev": "*", "next": "return" },
+      { "blankLine": "any", "prev": "if", "next": "if" }
+    ],
 
     // Promises
     "typescript/no-floating-promises": "error",

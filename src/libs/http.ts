@@ -53,6 +53,7 @@ export const respond = async (run: () => Promise<ApiResult>): Promise<APIGateway
   } catch (err) {
     // Anything else is our fault: rethrow, so it is logged and returned as a 500.
     if (!(err instanceof RequestError)) throw err;
+
     return toResponse({ status: err.status, body: { error: err.message } });
   }
 };
@@ -88,6 +89,7 @@ export const readJsonBody = ({
 }: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded">): JsonObject => {
   const parsed = parseJson(isBase64Encoded ? Buffer.from(body, "base64").toString() : body);
   if (!isRecord(parsed)) throw new RequestError(HttpStatus.BadRequest, "body must be a JSON object");
+
   return parsed;
 };
 
@@ -103,5 +105,6 @@ export const requireText = (source: JsonObject, field: string): string => {
   const value = source[field];
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) throw new RequestError(HttpStatus.BadRequest, `"${field}" must be a non-empty string`);
+
   return text;
 };

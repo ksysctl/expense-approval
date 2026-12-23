@@ -14,6 +14,8 @@ export const parseDecision = (body: JsonObject, { by, at }: Pick<Decision, "by" 
   if (!status) {
     throw new RequestError(HttpStatus.BadRequest, `"decision" must be one of: ${DECISION_STATUSES.join(", ")}`);
   }
+
   const decision = { status, by, at };
+
   return body.comment === undefined ? decision : { ...decision, comment: requireText(body, "comment") };
 };

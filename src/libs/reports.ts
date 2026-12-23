@@ -107,6 +107,7 @@ export const toReportView = (items: readonly JsonObject[]): (JsonObject & Pick<R
    */
   const withPrefix = (prefix: string): readonly JsonObject[] =>
     items.filter(({ sk }) => String(sk).startsWith(prefix)).map(withoutKeys);
+
   return (
     report && {
       ...withoutKeys(report),

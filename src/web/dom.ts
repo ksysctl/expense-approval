@@ -18,6 +18,7 @@ export const element = <Tag extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[Tag] => {
   const node = Object.assign(document.createElement(tag), properties);
   node.append(...children.filter((child) => child !== undefined && child !== false));
+
   return node;
 };
 

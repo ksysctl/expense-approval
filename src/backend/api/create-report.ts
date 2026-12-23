@@ -58,5 +58,6 @@ export const handler = (
     // Signed first: if signing fails, no report is left without a way to upload its CSV.
     const uploadUrl = await signUploadUrl(report.id);
     await client.send(new PutCommand({ TableName: TABLE_NAME, Item: toReportItem(report) }));
+
     return { status: HttpStatus.Created, body: { ...report, uploadUrl } };
   });

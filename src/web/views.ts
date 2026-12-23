@@ -24,6 +24,7 @@ const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<No
    */
   const cell = (tag: "td" | "th", content: Node | string, index: number): HTMLElement =>
     element(tag, { className: index === headings.length - 1 ? "amount" : "" }, content);
+
   return element(
     "div",
     { className: "scroll" },
@@ -71,6 +72,7 @@ const historyLine = ({ status, by, at, comment }: Decision): HTMLElement =>
 export const reportDetails = (report: ReportView): HTMLElement => {
   const { title, employee, createdAt, status, totalCents, errors = [], expenses, history } = report;
   const { label, tone } = STATUS_TEXT[status];
+
   return element(
     "section",
     {},
@@ -107,6 +109,7 @@ export const signInView = (signIn: () => Promise<void>): HTMLElement => {
   const message = element("p", { className: "error", role: "alert" });
   const form = element("form", {}, message, element("div", { className: "actions" }, element("button", {}, "Sign in")));
   onSubmit(form, message, signIn);
+
   return element("section", {}, element("h1", {}, "Sign in to continue"), form);
 };
 
@@ -157,6 +160,7 @@ export const newReportView = (client: ReportsClient, openReport: (id: string) =>
     const [file] = csv.files ?? [];
     if (file) openReport(await client.submit({ title: title.value }, file));
   });
+
   return element("section", {}, element("h1", {}, "New report"), form);
 };
 
@@ -218,10 +222,12 @@ export const decisionForm = (client: ReportsClient, id: string, onDecided: () =>
   });
   onSubmit(form, message, async (submitter) => {
     if (!(submitter instanceof HTMLButtonElement)) return;
+
     const status = submitter.value === ReportStatus.Approved ? ReportStatus.Approved : ReportStatus.Rejected;
     await client.decide(id, { status, comment: comment.value.trim() || undefined });
     onDecided();
   });
+
   return element("section", {}, element("h2", {}, "Your decision"), form);
 };
 

@@ -35,6 +35,7 @@ const createUser = async ({ name: Username, isManager }: User): Promise<TestUser
   if (isManager) {
     await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId, Username, GroupName: MANAGERS_GROUP }));
   }
+
   const { AuthenticationResult } = await cognito.send(
     new AdminInitiateAuthCommand({
       UserPoolId,
@@ -44,6 +45,7 @@ const createUser = async ({ name: Username, isManager }: User): Promise<TestUser
     }),
   );
   assert(AuthenticationResult?.AccessToken, `${Username} got no token`);
+
   return { name: Username, isManager, token: AuthenticationResult.AccessToken };
 };
 

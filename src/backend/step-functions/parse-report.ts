@@ -24,5 +24,6 @@ export const handler = async ({ reportId }: { readonly reportId: string }): Prom
   if (ContentLength > MAX_CSV_BYTES) {
     return { kind: "invalid", errors: [`the file is larger than ${MAX_CSV_BYTES} bytes`] };
   }
+
   return parseExpenseCsv((await Body?.transformToString()) ?? "");
 };

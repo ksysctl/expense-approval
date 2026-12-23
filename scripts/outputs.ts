@@ -16,6 +16,7 @@ export const readOutput = (name: StackOutput): string => {
   const stackOutputs = isRecord(outputs) ? outputs[stackName(stage)] : undefined;
   const value = isRecord(stackOutputs) ? stackOutputs[name] : undefined;
   if (typeof value !== "string") throw new Error(`${file} has no ${name}: run "npm run deploy" first`);
+
   return value;
 };
 
@@ -26,6 +27,7 @@ export const readOutput = (name: StackOutput): string => {
  */
 export const apiUrl = (): string => {
   const localEndpoint = process.env.AWS_ENDPOINT_URL;
+
   return localEndpoint
     ? new URL(`/_aws/execute-api/${readOutput(StackOutput.ApiId)}/$default`, localEndpoint).href
     : readOutput(StackOutput.ApiUrl);

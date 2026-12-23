@@ -65,6 +65,7 @@ const followReport = async (
   // Drawing the same report again would make screen readers read it again.
   if (report.status !== shownStatus) onChange(report);
   if (!CAN_CHANGE.includes(report.status)) return;
+
   await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   if (isOpen(hash)) await followReport(id, onChange, report.status);
 };
@@ -92,6 +93,7 @@ const showDecision = async (id: string): Promise<void> => {
   const { hash } = location;
   const report = await client.view(id);
   if (!isOpen(hash)) return;
+
   /** Opens the report's own page, which follows its status. */
   const openReport = (): void => location.assign(`#/reports/${id}`);
   const isOwn = report.employee === readSession()?.user.name;
@@ -123,6 +125,7 @@ const openRoute = async (): Promise<void> => {
   const items = session ? menuItems(session.user, () => location.assign(signOut(SIGN_IN))) : [];
   document.querySelector("#menu")?.replaceChildren(...items);
   if (!session) return showSignIn();
+
   const [, name = "", id] = location.hash.split("/");
   document.querySelectorAll("nav a").forEach((link) => {
     if (link.getAttribute("href") === `#/${name || "new"}`) link.setAttribute("aria-current", "page");
@@ -132,6 +135,7 @@ const openRoute = async (): Promise<void> => {
   } catch (err) {
     // The API refused the token, so signing in again is what helps.
     if (!readSession()) return openRoute();
+
     show(element("p", { className: "error" }, errorText(err)));
   }
 };
@@ -140,6 +144,7 @@ const openRoute = async (): Promise<void> => {
 const returnFromSignIn = async (): Promise<void> => {
   const returned = new URLSearchParams(location.search);
   if (!returned.size) return;
+
   // The code works once, so it must not stay in the address for a reload.
   history.replaceState(null, "", "/");
   history.replaceState(null, "", `/${await finishSignIn(SIGN_IN, returned)}`);

@@ -38,6 +38,7 @@ const markUploaded = async (reportId: string): Promise<void> => {
     // The report exists but moved on: a repeated message, which must not set it back. The review
     // may still have to start, if an earlier attempt failed right after this update.
     if (err instanceof ConditionalCheckFailedException && err.Item) return;
+
     throw err;
   }
 };
@@ -70,10 +71,12 @@ const startReview = async (reportId: string): Promise<void> => {
 const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly SQSBatchItemFailure[]> => {
   try {
     await Promise.all(parseUploadedKeys(body).map((key) => startReview(reportIdFromKey(key))));
+
     return [];
   } catch (err) {
     // Reported instead of thrown, so only this message is retried and not the whole batch.
     console.error("upload message failed", { messageId, err });
+
     return [{ itemIdentifier: messageId }];
   }
 };
@@ -86,5 +89,6 @@ const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly 
  */
 export const handler = async (event: Pick<SQSEvent, "Records">): Promise<SQSBatchResponse> => {
   const failures = await Promise.all(event.Records.map(processMessage));
+
   return { batchItemFailures: failures.flat() };
 };

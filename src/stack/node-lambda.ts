@@ -25,6 +25,7 @@ export interface NodeLambdaProps {
  */
 export const createNodeLambda = (scope: Construct, id: string, props: NodeLambdaProps): NodejsFunction => {
   const { stage, name, type, entry, environment, timeout } = props;
+
   return new NodejsFunction(scope, id, {
     functionName: resourceName({ stage, name, type }),
     role: new Role(scope, `${id}Role`, {
