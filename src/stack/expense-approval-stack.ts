@@ -33,6 +33,7 @@ export const StackOutput = {
   ApiId: "ApiId",
   ApiUrl: "ApiUrl",
   LogGroup: "LogGroupName",
+  Workflow: "WorkflowArn",
 } as const;
 export type StackOutput = (typeof StackOutput)[keyof typeof StackOutput];
 
@@ -145,5 +146,6 @@ export class ExpenseApprovalStack extends Stack {
     new CfnOutput(this, StackOutput.ApiId, { value: api.apiId });
     new CfnOutput(this, StackOutput.ApiUrl, { value: api.apiEndpoint });
     new CfnOutput(this, StackOutput.LogGroup, { value: logGroup.logGroupName });
+    new CfnOutput(this, StackOutput.Workflow, { value: workflow.stateMachineArn });
   }
 }

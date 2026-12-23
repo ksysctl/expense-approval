@@ -19,7 +19,7 @@ import {
   type Logger,
   type SignedInEvent,
 } from "../../libs";
-import { HttpStatus, type Decision } from "../../types";
+import { HttpStatus, ReportStatus, type Decision } from "../../types";
 
 // Read at startup, so a badly configured function fails before it accepts a request.
 const reports = new ReportStore(requireEnv("TABLE_NAME"));
@@ -83,7 +83,8 @@ class DecideReport extends ApiHandler<DecideReportEvent> {
     if (report.employee === user.name) {
       throw new RequestError(HttpStatus.Forbidden, "another manager must decide on your own report");
     }
-    if (!taskToken) throw notWaiting();
+    // A report that failed may still have its token for a moment, and that one resumes nothing.
+    if (report.status !== ReportStatus.Pending || !taskToken) throw notWaiting();
 
     // Step Functions accepts a token once, so of two managers deciding together only one wins.
     await resumeWorkflow(taskToken, decision);
