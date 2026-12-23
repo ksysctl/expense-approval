@@ -26,6 +26,7 @@ Needs Node 24 or later and [aws-local](https://github.com/ksysctl/aws-local) on 
 npm install
 npm run deploy    # bootstrap CDK, build, create or update the stack, print the API URL
 npm run e2e       # check the deployed stack
+npm run redrive   # retry the uploads in the dead-letter queue
 npm run destroy   # remove the stack and all its data
 ```
 
@@ -118,7 +119,12 @@ curl -X PUT --upload-file expenses.csv "$UPLOAD_URL"
 ```
 
 S3 then sends an event through the queue, which starts the review. A message that fails three
-times moves to the dead-letter queue, and stays there for 14 days.
+times moves to the dead-letter queue, and stays there for 14 days. After fixing the cause, send
+the failed messages through again:
+
+```bash
+npm run redrive
+```
 
 ### GET /reports?status=PENDING
 

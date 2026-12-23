@@ -18,6 +18,7 @@ export interface ExpenseApprovalStackProps extends StackProps {
 export const StackOutput = {
   TableName: "TableName",
   UploadsBucket: "UploadsBucketName",
+  UploadsDlq: "UploadsDlqArn",
   ApiId: "ApiId",
   ApiUrl: "ApiUrl",
 } as const;
@@ -61,18 +62,16 @@ export class ExpenseApprovalStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
+    const uploadsDlq = new Queue(this, "UploadsDlq", {
+      queueName: resourceName({ stage, name: "uploads", type: "dlq" }),
+      retentionPeriod: DLQ_RETENTION,
+      enforceSSL: true,
+    });
     const uploadsQueue = new Queue(this, "UploadsQueue", {
       queueName: resourceName({ stage, name: "uploads", type: "queue" }),
       visibilityTimeout: VISIBILITY_TIMEOUT,
       enforceSSL: true,
-      deadLetterQueue: {
-        queue: new Queue(this, "UploadsDlq", {
-          queueName: resourceName({ stage, name: "uploads", type: "dlq" }),
-          retentionPeriod: DLQ_RETENTION,
-          enforceSSL: true,
-        }),
-        maxReceiveCount: MAX_RECEIVE_COUNT,
-      },
+      deadLetterQueue: { queue: uploadsDlq, maxReceiveCount: MAX_RECEIVE_COUNT },
     });
     uploads.addEventNotification(EventType.OBJECT_CREATED, new SqsDestination(uploadsQueue));
 
@@ -94,6 +93,7 @@ export class ExpenseApprovalStack extends Stack {
 
     new CfnOutput(this, StackOutput.TableName, { value: table.tableName });
     new CfnOutput(this, StackOutput.UploadsBucket, { value: uploads.bucketName });
+    new CfnOutput(this, StackOutput.UploadsDlq, { value: uploadsDlq.queueArn });
     new CfnOutput(this, StackOutput.ApiId, { value: api.apiId });
     new CfnOutput(this, StackOutput.ApiUrl, { value: api.apiEndpoint });
   }
