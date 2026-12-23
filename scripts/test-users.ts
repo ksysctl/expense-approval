@@ -41,6 +41,7 @@ const createUser = async ({ name: Username, isManager }: User): Promise<TestUser
     Password,
     Permanent: true,
   }));
+
   if (isManager) {
     await cognito.send(new AdminAddUserToGroupCommand({
       UserPoolId,

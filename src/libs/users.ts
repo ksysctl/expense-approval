@@ -24,6 +24,7 @@ const parseGroups = (claim: unknown): readonly string[] =>
  */
 export const readUser = ({ requestContext }: SignedInEvent): User => {
   const { username, "cognito:groups": groups } = requestContext.authorizer.jwt.claims;
+
   // API Gateway only lets access tokens through, and those always have a username.
   if (typeof username !== "string" || !username) throw new Error("the token has no username");
 

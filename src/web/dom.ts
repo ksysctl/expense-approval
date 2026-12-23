@@ -57,6 +57,7 @@ export const onSubmit = (
     const buttons = [...form.querySelectorAll("button")];
     message.textContent = "";
     buttons.forEach((button) => button.toggleAttribute("disabled", true));
+
     try {
       await work(event.submitter);
     } catch (err) {

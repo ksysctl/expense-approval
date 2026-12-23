@@ -163,6 +163,7 @@ export const newReportView = (client: ReportsClient, openReport: (id: string) =>
   );
   onSubmit(form, message, async () => {
     const [file] = csv.files ?? [];
+
     if (file) openReport(await client.submit({ title: title.value }, file));
   });
 

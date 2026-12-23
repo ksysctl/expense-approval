@@ -32,10 +32,12 @@ export const expandLongObjects = {
       ObjectExpression: (node) => {
         const { line } = node.loc.start;
         const text = sourceCode.lines[line - 1] ?? "";
+
         if (line !== node.loc.end.line || node.properties.length < 2 || text.length <= MAX_LENGTH) return;
 
         const range: [number, number] = [node.range[0], node.range[1]];
         const longest = longestByLine.get(line);
+
         if (longest && lengthOf(longest.range) >= lengthOf(range)) return;
 
         const indent = " ".repeat(text.length - text.trimStart().length);

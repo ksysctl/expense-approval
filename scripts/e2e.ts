@@ -79,6 +79,7 @@ const waitForStatus = async (
   attempts = POLL_ATTEMPTS,
 ): Promise<void> => {
   const report = (await readItems(id)).find((item) => item.id === id);
+
   if (report?.status === status) return;
 
   const canChange = inProgress.some((current) => current === report?.status);
@@ -200,6 +201,7 @@ const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean
  */
 const decide = async (manager: TestUser, id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
   const { status } = await post(manager, `/reports/${id}/decision`, body);
+
   if (status === HttpStatus.Accepted) return;
 
   assert(attempts && status === HttpStatus.Conflict, `the decision got ${status}`);

@@ -20,6 +20,7 @@ const emptyBucket = async (Bucket: string): Promise<void> => {
       Bucket,
       Delete: { Objects },
     }));
+
     if (Errors.length) throw new Error(`could not delete ${Errors.length} objects from ${Bucket}`);
   }
 };

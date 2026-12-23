@@ -196,12 +196,14 @@ export const createReportsClient = ({ apiUrl, readToken, onRefusedToken }: Repor
           }
         : { headers: { authorization } },
     );
+
     if (response.status === HttpStatus.Unauthorized) {
       onRefusedToken();
       throw new Error("Your sign-in has expired. Reload the page to sign in again.");
     }
 
     const answer: unknown = await response.json();
+
     if (!isRecord(answer)) throw unexpected();
     if (!response.ok) throw new Error(typeof answer.error === "string" ? answer.error : "The server had a problem.");
 
@@ -211,21 +213,25 @@ export const createReportsClient = ({ apiUrl, readToken, onRefusedToken }: Repor
   return {
     submit: async (report, csv) => {
       const { id, uploadUrl } = await request("/reports", report);
+
       if (typeof id !== "string" || typeof uploadUrl !== "string") throw unexpected();
 
       const upload = await fetch(uploadUrl, { method: "PUT", body: csv });
+
       if (!upload.ok) throw new Error("The CSV could not be uploaded. Try again.");
 
       return id;
     },
     view: async (id) => {
       const report = await request(`/reports/${encodeURIComponent(id)}`);
+
       if (!isView(report)) throw unexpected();
 
       return report;
     },
     listPending: async () => {
       const { reports } = await request(`/reports?status=${ReportStatus.Pending}`);
+
       if (!isListOf(reports, isSummary)) throw unexpected();
 
       return reports;

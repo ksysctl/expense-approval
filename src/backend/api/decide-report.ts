@@ -98,6 +98,7 @@ export const handler = ({
       at: new Date().toISOString(),
     });
     const [report, approval] = await Promise.all([readItem(reportKey(id)), readItem(approvalKey(id))]);
+
     if (!report) throw new RequestError(HttpStatus.NotFound, "there is no such report");
     if (report.employee === user.name) {
       throw new RequestError(HttpStatus.Forbidden, "another manager must decide on your own report");

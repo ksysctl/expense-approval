@@ -34,12 +34,13 @@
     "eslint/prefer-const": "error",
     "eslint/no-var": "error",
 
-    // Blank lines after an "if" or any other block, and before a "return". Checks in a row may
+    // Blank lines around an "if" or any other block, and before a "return". Checks in a row may
     // stay together.
     "stylistic/padding-line-between-statements": [
       "error",
       { "blankLine": "always", "prev": ["if", "block-like"], "next": "*" },
       { "blankLine": "always", "prev": "*", "next": "return" },
+      { "blankLine": "always", "prev": "*", "next": ["if", "block-like"] },
       { "blankLine": "any", "prev": "if", "next": "if" }
     ],
     // Our own rule: the existing ones count properties, but do not look at the line's length.

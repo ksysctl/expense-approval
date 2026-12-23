@@ -14,6 +14,7 @@ const { positionals, values } = parseArgs({
   options: { manager: { type: "boolean" } },
 });
 const [Username] = positionals;
+
 if (!Username) throw new Error("usage: npm run add-user -- <name> [--manager]");
 
 const cognito = new CognitoIdentityProviderClient();
@@ -27,6 +28,7 @@ await cognito.send(new AdminCreateUserCommand({
   TemporaryPassword,
   MessageAction: "SUPPRESS",
 }));
+
 if (values.manager) {
   await cognito.send(new AdminAddUserToGroupCommand({
     UserPoolId,

@@ -65,12 +65,14 @@ const followReport = async (
 ): Promise<void> => {
   const { hash } = location;
   const report = await client.view(id);
+
   if (!isOpen(hash)) return;
   // Drawing the same report again would make screen readers read it again.
   if (report.status !== shownStatus) onChange(report);
   if (!CAN_CHANGE.includes(report.status)) return;
 
   await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+
   if (isOpen(hash)) await followReport(id, onChange, report.status);
 };
 
@@ -85,6 +87,7 @@ const showReport = (id: string): Promise<void> => followReport(id, (report) => s
 const showApprovals = async (): Promise<void> => {
   const { hash } = location;
   const reports = await client.listPending();
+
   if (isOpen(hash)) show(approvalsView(reports));
 };
 
@@ -96,6 +99,7 @@ const showApprovals = async (): Promise<void> => {
 const showDecision = async (id: string): Promise<void> => {
   const { hash } = location;
   const report = await client.view(id);
+
   if (!isOpen(hash)) return;
 
   /** Opens the report's own page, which follows its status. */
@@ -128,12 +132,14 @@ const openRoute = async (): Promise<void> => {
   const session = readSession();
   const items = session ? menuItems(session.user, () => location.assign(signOut(SIGN_IN))) : [];
   document.querySelector("#menu")?.replaceChildren(...items);
+
   if (!session) return showSignIn();
 
   const [, name = "", id] = location.hash.split("/");
   document.querySelectorAll("nav a").forEach((link) => {
     if (link.getAttribute("href") === `#/${name || "new"}`) link.setAttribute("aria-current", "page");
   });
+
   try {
     await (ROUTES[name] ?? showNew)(id);
   } catch (err) {
@@ -147,6 +153,7 @@ const openRoute = async (): Promise<void> => {
 /** Finishes the sign-in when Cognito just sent the person back. Otherwise does nothing. */
 const returnFromSignIn = async (): Promise<void> => {
   const returned = new URLSearchParams(location.search);
+
   if (!returned.size) return;
 
   // The code works once, so it must not stay in the address for a reload.
@@ -155,6 +162,7 @@ const returnFromSignIn = async (): Promise<void> => {
 };
 
 window.addEventListener("hashchange", openRoute);
+
 try {
   await returnFromSignIn();
   await openRoute();

@@ -51,6 +51,7 @@ const markUploaded = async (reportId: string): Promise<void> => {
  */
 const startReview = async (reportId: string): Promise<void> => {
   await markUploaded(reportId);
+
   try {
     await workflows.send(
       // The name makes this safe to repeat: a report has at most one execution.

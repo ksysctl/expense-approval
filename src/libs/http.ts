@@ -88,6 +88,7 @@ export const readJsonBody = ({
   isBase64Encoded,
 }: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded">): JsonObject => {
   const parsed = parseJson(isBase64Encoded ? Buffer.from(body, "base64").toString() : body);
+
   if (!isRecord(parsed)) throw new RequestError(HttpStatus.BadRequest, "body must be a JSON object");
 
   return parsed;
@@ -104,6 +105,7 @@ export const readJsonBody = ({
 export const requireText = (source: JsonObject, field: string): string => {
   const value = source[field];
   const text = typeof value === "string" ? value.trim() : "";
+
   if (!text) throw new RequestError(HttpStatus.BadRequest, `"${field}" must be a non-empty string`);
 
   return text;

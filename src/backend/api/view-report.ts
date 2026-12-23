@@ -42,6 +42,7 @@ export const handler = ({
       }),
     );
     const report = toReportView(Items);
+
     // The same answer for another person's report, so nobody can find out which ones exist.
     if (!report || !canView(user, report)) throw new RequestError(HttpStatus.NotFound, "there is no such report");
 

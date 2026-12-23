@@ -28,6 +28,7 @@ const buildScript = async (): Promise<Uint8Array> => {
     },
   });
   const [script] = outputFiles;
+
   if (!script) throw new Error("esbuild returned no script");
 
   return script.contents;

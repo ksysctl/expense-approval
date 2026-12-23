@@ -45,6 +45,7 @@ const STAGE_PATTERN = /^[a-z][a-z0-9]{0,9}$/;
  */
 export const currentStage = (): string => {
   const stage = process.env.STAGE || DEFAULT_STAGE;
+
   if (!STAGE_PATTERN.test(stage)) {
     throw new Error(`STAGE "${stage}" must be 1 to 10 lowercase letters or digits, starting with a letter`);
   }

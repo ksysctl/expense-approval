@@ -15,6 +15,7 @@ export const readOutput = (name: StackOutput): string => {
   const outputs: unknown = JSON.parse(readFileSync(file, "utf8"));
   const stackOutputs = isRecord(outputs) ? outputs[stackName(stage)] : undefined;
   const value = isRecord(stackOutputs) ? stackOutputs[name] : undefined;
+
   if (typeof value !== "string") throw new Error(`${file} has no ${name}: run "npm run deploy" first`);
 
   return value;

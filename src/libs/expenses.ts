@@ -65,6 +65,7 @@ const toRow = (record: readonly string[]): ExpenseRow => {
 export const parseExpenseCsv = (text: string): ParsedCsv => {
   try {
     const [header, ...records] = readRecords(text);
+
     if (header?.slice(1).join() !== EXPENSE_COLUMNS.join()) {
       return invalid(`the first line must be "${EXPENSE_COLUMNS.join()}"`);
     }
@@ -131,6 +132,7 @@ export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
  */
 export const summarizeChecks = (checks: readonly ExpenseCheck[]): ReviewSummary => {
   const errors = checks.flatMap((check) => (check.kind === "invalid" ? check.errors : []));
+
   if (errors.length) return invalid(...errors);
 
   const expenses = checks.flatMap((check) => (check.kind === "valid" ? [check.expense] : []));

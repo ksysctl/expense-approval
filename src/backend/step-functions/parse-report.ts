@@ -21,6 +21,7 @@ export const handler = async ({ reportId }: { readonly reportId: string }): Prom
   const { Body, ContentLength = 0 } = await s3.send(
     new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: uploadKey(reportId) }),
   );
+
   if (ContentLength > MAX_CSV_BYTES) {
     return { kind: "invalid", errors: [`the file is larger than ${MAX_CSV_BYTES} bytes`] };
   }

@@ -72,9 +72,11 @@ export const clearSession = (): void => sessionStorage.removeItem(TOKEN_KEY);
 export const readSession = (): Session | undefined => {
   const token = sessionStorage.getItem(TOKEN_KEY);
   const [, payload] = token?.split(".") ?? [];
+
   if (!token || !payload) return undefined;
 
   const { username, exp, "cognito:groups": groups } = parseRecord(fromBase64Url(payload));
+
   if (typeof username !== "string" || typeof exp !== "number" || exp * MS_PER_SECOND <= Date.now()) return undefined;
 
   return {
@@ -123,6 +125,7 @@ export const finishSignIn = async (
   const { verifier, state, hash } = parseRecord(sessionStorage.getItem(PENDING_KEY) ?? "{}");
   sessionStorage.removeItem(PENDING_KEY);
   const code = returned.get("code");
+
   // Another site could send someone here with its own code. Only this tab knows the state.
   if (!code || typeof verifier !== "string" || returned.get("state") !== state) {
     throw new Error("The sign-in did not finish. Try again.");
@@ -139,6 +142,7 @@ export const finishSignIn = async (
     }),
   });
   const { access_token: token } = parseRecord(await response.text());
+
   if (!response.ok || typeof token !== "string") throw new Error("The sign-in did not finish. Try again.");
 
   sessionStorage.setItem(TOKEN_KEY, token);

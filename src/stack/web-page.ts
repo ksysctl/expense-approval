@@ -36,6 +36,7 @@ export interface WebPage {
  */
 const serveLocally = (distribution: Distribution, name: string, endpoint: string): string => {
   const { defaultChild } = distribution.node;
+
   if (!(defaultChild instanceof CfnDistribution)) throw new Error("the distribution has no CloudFormation resource");
 
   const host = `${name}.localhost`;
