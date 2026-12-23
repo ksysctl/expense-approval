@@ -8,6 +8,7 @@
     "deploy": "scripts/deploy.sh",
     "destroy": "scripts/destroy.sh",
     "e2e": "scripts/with-target.sh tsx scripts/e2e.ts",
+    "add-user": "scripts/with-target.sh tsx scripts/add-user.ts",
     "redrive": "scripts/with-target.sh tsx scripts/redrive.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
@@ -22,6 +23,7 @@
     "csv-parse": "^7.0.3"
   },
   "devDependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1196.0",
     "@aws-sdk/client-sqs": "^3.1196.0",
     "@types/aws-lambda": "^8.10.166",
     "@types/node": "^26.6.12",

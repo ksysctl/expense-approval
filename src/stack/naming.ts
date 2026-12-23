@@ -3,8 +3,11 @@ export type ResourceType =
   | LambdaType
   | "api"
   | "bucket"
+  | "client"
   | "dlq"
+  | "login"
   | "oac"
+  | "pool"
   | "queue"
   | "role"
   | "stack"

@@ -22,3 +22,4 @@ export {
   type Report,
   type ReportItem,
 } from "./report";
+export { MANAGERS_GROUP, type User } from "./user";

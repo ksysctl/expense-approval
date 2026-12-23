@@ -10,6 +10,7 @@ import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 import { createReportsApi } from "./reports-api";
 import { createReviewWorkflow } from "./review-workflow";
+import { createSignIn } from "./sign-in";
 import { createWebPage } from "./web-page";
 
 export interface ExpenseApprovalStackProps extends StackProps {
@@ -24,6 +25,9 @@ export const StackOutput = {
   UploadsDlq: "UploadsDlqArn",
   WebBucket: "WebBucketName",
   PageUrl: "PageUrl",
+  UserPoolId: "UserPoolId",
+  ClientId: "ClientId",
+  LoginUrl: "LoginUrl",
   ApiId: "ApiId",
   ApiUrl: "ApiUrl",
 } as const;
@@ -42,6 +46,7 @@ export class ExpenseApprovalStack extends Stack {
     const { stage, localEndpoint } = props;
 
     const page = createWebPage(this, { stage, localEndpoint });
+    const signIn = createSignIn(this, { stage, pageOrigin: page.origin, localEndpoint });
 
     const table = new Table(this, "ReportsTable", {
       tableName: resourceName({ stage, name: "reports", type: "table" }),
@@ -104,6 +109,9 @@ export class ExpenseApprovalStack extends Stack {
     new CfnOutput(this, StackOutput.UploadsDlq, { value: uploadsDlq.queueArn });
     new CfnOutput(this, StackOutput.WebBucket, { value: page.bucket.bucketName });
     new CfnOutput(this, StackOutput.PageUrl, { value: page.origin });
+    new CfnOutput(this, StackOutput.UserPoolId, { value: signIn.pool.userPoolId });
+    new CfnOutput(this, StackOutput.ClientId, { value: signIn.client.userPoolClientId });
+    new CfnOutput(this, StackOutput.LoginUrl, { value: signIn.loginUrl });
     new CfnOutput(this, StackOutput.ApiId, { value: api.apiId });
     new CfnOutput(this, StackOutput.ApiUrl, { value: api.apiEndpoint });
   }

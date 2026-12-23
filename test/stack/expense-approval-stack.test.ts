@@ -218,6 +218,33 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  describe("sign-in", () => {
+    test("nobody can create their own account", () => {
+      template.hasResourceProperties("AWS::Cognito::UserPool", {
+        UserPoolName: "ea-test-users-pool",
+        AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+      });
+      template.hasResourceProperties("AWS::Cognito::UserPoolGroup", { GroupName: "managers" });
+    });
+
+    test("the page's client has no secret, and uses only the code flow", () => {
+      template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+        ClientName: "ea-test-page-client",
+        GenerateSecret: false,
+        AllowedOAuthFlows: ["code"],
+        AllowedOAuthScopes: ["openid"],
+        CallbackURLs: [Match.anyValue()],
+        ExplicitAuthFlows: ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
+      });
+    });
+
+    test("the domain is unique to the account", () => {
+      template.hasResourceProperties("AWS::Cognito::UserPoolDomain", {
+        Domain: { "Fn::Join": ["", ["ea-test-", { Ref: "AWS::AccountId" }, "-login"]] },
+      });
+    });
+  });
+
   describe("review workflow", () => {
     const steps = Object.entries(states).filter(
       ([name, state]) => name !== "MarkFailed" && isRecord(state) && ["Task", "Map"].includes(String(state.Type)),
