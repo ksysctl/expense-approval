@@ -8,11 +8,24 @@ import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus,
 import { apiUrl, readOutput } from "./outputs";
 import { withTestUsers, type TestUser } from "./test-users";
 
-/** Calls a GET endpoint as this user. */
+/**
+ * Calls a GET endpoint as this user.
+ *
+ * @param {TestUser} user - The signed-in user who sends the request.
+ * @param {string} path - The endpoint's path, with its query.
+ * @returns {Promise<Response>} The response, whatever its status.
+ */
 const get = (user: TestUser, path: string): Promise<Response> =>
   fetch(`${apiUrl()}${path}`, { headers: { authorization: `Bearer ${user.token}` } });
 
-/** Calls a POST endpoint as this user, with a JSON body. */
+/**
+ * Calls a POST endpoint as this user, with a JSON body.
+ *
+ * @param {TestUser} user - The signed-in user who sends the request.
+ * @param {string} path - The endpoint's path.
+ * @param {object} body - Sent as JSON.
+ * @returns {Promise<Response>} The response, whatever its status.
+ */
 const post = (user: TestUser, path: string, body: object): Promise<Response> =>
   fetch(`${apiUrl()}${path}`, {
     method: "POST",
@@ -29,7 +42,13 @@ const IN_PROGRESS: readonly ReportStatus[] = [ReportStatus.AwaitingUpload, Repor
 
 const HEADER = EXPENSE_COLUMNS.join();
 
-/** Reads a report's items straight from the table, to check what the API does not show. */
+/**
+ * Reads a report's items straight from the table, to check what the API does not show.
+ *
+ * @param {string} id - The report's id.
+ * @returns {Promise<ReadonlyArray<Readonly<Record<string, unknown>>>>} The report, its expenses and
+ *   history, without their table keys.
+ */
 const readItems = async (id: string): Promise<ReadonlyArray<Readonly<Record<string, unknown>>>> => {
   const { Items = [] }: { readonly Items?: ReadonlyArray<Readonly<Record<string, unknown>>> } = await table.send(
     new QueryCommand({
@@ -42,7 +61,16 @@ const readItems = async (id: string): Promise<ReadonlyArray<Readonly<Record<stri
   return Items.map(({ pk: _pk, sk: _sk, ...item }) => item);
 };
 
-/** Polls until the report has the status. Fails early when it reached another final one. */
+/**
+ * Polls until the report has the status. Fails early when it reached another final one.
+ *
+ * @param {string} id - The report's id.
+ * @param {ReportStatus} status - The status to wait for.
+ * @param {readonly ReportStatus[]} [inProgress=IN_PROGRESS] - The statuses from which it can still
+ *   get there.
+ * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to look.
+ * @returns {Promise<void>} Settles when the report has the status, or the check fails.
+ */
 const waitForStatus = async (
   id: string,
   status: ReportStatus,
@@ -57,7 +85,14 @@ const waitForStatus = async (
   return waitForStatus(id, status, inProgress, attempts - 1);
 };
 
-/** Creates a report, and checks that the answer and the table agree. */
+/**
+ * Creates a report, and checks that the answer and the table agree.
+ *
+ * @param {TestUser} user - Who creates it.
+ * @param {string} title - The report's title.
+ * @returns {Promise<{ readonly id: string; readonly uploadUrl: string }>} The report's id, and the
+ *   URL to upload its CSV to.
+ */
 const createReport = async (
   user: TestUser,
   title: string,
@@ -100,7 +135,12 @@ const reviews = [
   },
 ] as const;
 
-/** Uploads one sample CSV, and checks the outcome of its automatic review. */
+/**
+ * Uploads one sample CSV, and checks the outcome of its automatic review.
+ *
+ * @param {TestUser} employee - Who uploads the CSV.
+ * @param {(typeof reviews)[number]} review - The CSV's lines, and what has to come out of them.
+ */
 const checkReview = async (
   employee: TestUser,
   { title, lines, status, result, expenses }: (typeof reviews)[number],
@@ -115,7 +155,13 @@ const checkReview = async (
   console.log(`ok: ${title} -> ${status}`);
 };
 
-/** Reads an endpoint that must succeed, and returns its JSON object. */
+/**
+ * Reads an endpoint that must succeed, and returns its JSON object.
+ *
+ * @param {TestUser} user - The signed-in user who sends the request.
+ * @param {string} path - The endpoint's path, with its query.
+ * @returns {Promise<JsonObject>} The body of the answer.
+ */
 const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
   const response = await get(user, path);
   const body: unknown = await response.json();
@@ -124,14 +170,28 @@ const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
   return body;
 };
 
-/** Looks for the report where a manager would: in the list of pending ones. */
+/**
+ * Looks for the report where a manager would: in the list of pending ones.
+ *
+ * @param {TestUser} manager - Who reads the list.
+ * @param {string} id - The id of the report to look for.
+ * @returns {Promise<boolean>} Whether the report is in the list.
+ */
 const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean> => {
   const { reports } = await getJson(manager, `/reports?status=${ReportStatus.Pending}`);
   assert(Array.isArray(reports));
   return reports.some((report) => isRecord(report) && report.id === id);
 };
 
-/** The report is pending a moment before the workflow waits, so an early decision gets a 409. */
+/**
+ * The report is pending a moment before the workflow waits, so an early decision gets a 409.
+ *
+ * @param {TestUser} manager - Who decides.
+ * @param {string} id - The report's id.
+ * @param {object} body - The request body with the decision.
+ * @param {number} [attempts=POLL_ATTEMPTS] - How many more times to try after a 409.
+ * @returns {Promise<void>} Settles when the API accepts the decision, or the check fails.
+ */
 const decide = async (manager: TestUser, id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
   const { status } = await post(manager, `/reports/${id}/decision`, body);
   if (status === HttpStatus.Accepted) return;
@@ -140,7 +200,13 @@ const decide = async (manager: TestUser, id: string, body: object, attempts = PO
   return decide(manager, id, body, attempts - 1);
 };
 
-/** Creates a report that only a manager can approve, and waits until it needs one. */
+/**
+ * Creates a report that only a manager can approve, and waits until it needs one.
+ *
+ * @param {TestUser} user - Who creates it.
+ * @param {string} title - The report's title.
+ * @returns {Promise<string>} The report's id.
+ */
 const createLargeReport = async (user: TestUser, title: string): Promise<string> => {
   const { id, uploadUrl } = await createReport(user, title);
   await fetch(uploadUrl, { method: "PUT", body: `${HEADER}\n2026-12-02,hotel,Lima,900` });
@@ -148,7 +214,13 @@ const createLargeReport = async (user: TestUser, title: string): Promise<string>
   return id;
 };
 
-/** Follows a large report through a manager's decision, which must count only once. */
+/**
+ * Follows a large report through a manager's decision, which must count only once.
+ *
+ * @param {TestUser} employee - Who creates the report.
+ * @param {TestUser} manager - Who decides on it.
+ * @param {Decision["status"]} decision - What the manager decides.
+ */
 const checkDecision = async (
   employee: TestUser,
   manager: TestUser,
@@ -174,7 +246,13 @@ const checkDecision = async (
   console.log(`ok: a manager decides -> ${decision}`);
 };
 
-/** Checks every rule about who may view, list and decide. */
+/**
+ * Checks every rule about who may view, list and decide.
+ *
+ * @param {TestUser} employee - The owner of the report.
+ * @param {TestUser} other - An employee who must not see it.
+ * @param {TestUser} manager - A manager, who also has a report of their own.
+ */
 const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUser): Promise<void> => {
   const [id, ownId] = await Promise.all([
     createLargeReport(employee, "Access"),
@@ -206,7 +284,11 @@ const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUse
   console.log("ok: everyone can do only what their role allows");
 };
 
-/** Checks that the page is served, and that CORS lets it call the API and upload. */
+/**
+ * Checks that the page is served, and that CORS lets it call the API and upload.
+ *
+ * @param {TestUser} employee - Who creates the report whose upload is checked.
+ */
 const checkPage = async (employee: TestUser): Promise<void> => {
   const pageUrl = readOutput(StackOutput.PageUrl);
   const files = await Promise.all(["/", "/main.js", "/style.css"].map((path) => fetch(`${pageUrl}${path}`)));
@@ -235,7 +317,11 @@ const checkPage = async (employee: TestUser): Promise<void> => {
   console.log("ok: the page is served, and may call the API and upload");
 };
 
-/** Checks that the caller's mistakes get a clear status instead of a 500. */
+/**
+ * Checks that the caller's mistakes get a clear status instead of a 500.
+ *
+ * @param {TestUser} employee - Who sends the bad requests.
+ */
 const checkBadRequests = async (employee: TestUser): Promise<void> => {
   const { status: missingStatus } = await get(employee, "/reports/no-such-report");
   assert.equal(missingStatus, HttpStatus.NotFound);

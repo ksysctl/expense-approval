@@ -33,17 +33,33 @@ const TASK_CLOSED_ERRORS = [InvalidToken, TaskDoesNotExist, TaskTimedOut] as con
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const workflows = new SFNClient();
 
-/** Reads one item with strong consistency, so a decision never relies on old data. */
+/**
+ * Reads one item with strong consistency, so a decision never relies on old data.
+ *
+ * @param {ItemKey} Key - The item's primary key.
+ * @returns {Promise<JsonObject | undefined>} The item, or `undefined` if there is none.
+ */
 const readItem = async (Key: ItemKey): Promise<JsonObject | undefined> => {
   const { Item } = await client.send(new GetCommand({ TableName: TABLE_NAME, Key, ConsistentRead: true }));
   return Item;
 };
 
-/** The 409 for a report that is not pending, or that somebody else just decided on. */
+/**
+ * The 409 for a report that is not pending, or that somebody else just decided on.
+ *
+ * @param {unknown} [cause] - What Step Functions answered, if it was asked.
+ * @returns {RequestError} The error, for the caller to throw.
+ */
 const notWaiting = (cause?: unknown): RequestError =>
   new RequestError(HttpStatus.Conflict, "the report is not waiting for a decision", { cause });
 
-/** Hands the decision to the waiting workflow. Throws a 409 if it no longer waits. */
+/**
+ * Hands the decision to the waiting workflow.
+ *
+ * @param {string} taskToken - The token that the workflow waits for.
+ * @param {Decision} decision - What the manager decided.
+ * @throws {RequestError} A 409 if the workflow no longer waits.
+ */
 const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<void> => {
   try {
     await workflows.send(new SendTaskSuccessCommand({ taskToken, output: JSON.stringify(decision) }));
@@ -52,7 +68,14 @@ const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<vo
   }
 };
 
-/** `POST /reports/{id}/decision`: lets a manager decide on another person's pending report. */
+/**
+ * `POST /reports/{id}/decision`: lets a manager decide on another person's pending report.
+ *
+ * @param {Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded" | "pathParameters"> & SignedInEvent} event -
+ *   The request, with the report's id in its path and the decision in its JSON body.
+ * @returns {Promise<APIGatewayProxyStructuredResultV2>} The response for API Gateway, also for the
+ *   caller's mistakes.
+ */
 export const handler = ({
   pathParameters,
   ...event

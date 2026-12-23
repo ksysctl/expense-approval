@@ -13,7 +13,13 @@ vi.hoisted(() => {
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
 const startExecution = vi.spyOn(SFNClient.prototype, "send");
 
-/** A queue message. The handler only reads its id and body; the type needs the rest. */
+/**
+ * A queue message. The handler only reads its id and body; the type needs the rest.
+ *
+ * @param {string} messageId - The id that a failure is reported with.
+ * @param {string} body - The content of the message.
+ * @returns {SQSRecord} The record for the handler's event.
+ */
 const message = (messageId: string, body: string): SQSRecord => ({
   messageId,
   body,
@@ -31,11 +37,22 @@ const message = (messageId: string, body: string): SQSRecord => ({
   awsRegion: "us-east-1",
 });
 
-/** The message that S3 sends for a report's CSV, with the report's id as its own. */
+/**
+ * The message that S3 sends for a report's CSV, with the report's id as its own.
+ *
+ * @param {string} reportId - The report's id.
+ * @returns {SQSRecord} The record for the handler's event.
+ */
 const upload = (reportId: string): SQSRecord =>
   message(reportId, JSON.stringify({ Records: [{ s3: { object: { key: `${reportId}.csv` } } }] }));
 
-/** DynamoDB's refusal. It has the current item only if the report exists. */
+/**
+ * DynamoDB's refusal. It has the current item only if the report exists.
+ *
+ * @param {ConditionalCheckFailedException["Item"]} [Item] - The item as DynamoDB has it, if it
+ *   exists.
+ * @returns {ConditionalCheckFailedException} The error for the mock to throw.
+ */
 const conditionFailed = (Item?: ConditionalCheckFailedException["Item"]): ConditionalCheckFailedException =>
   new ConditionalCheckFailedException({ message: "condition failed", $metadata: {}, Item });
 

@@ -12,7 +12,14 @@ const STATUSES = Object.values(ReportStatus);
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-/** `GET /reports?status=`: lists the reports with one status, for managers only. */
+/**
+ * `GET /reports?status=`: lists the reports with one status, for managers only.
+ *
+ * @param {Pick<APIGatewayProxyEventV2, "queryStringParameters"> & SignedInEvent} event - The
+ *   request, with the `status` in its query.
+ * @returns {Promise<APIGatewayProxyStructuredResultV2>} The response for API Gateway, also for the
+ *   caller's mistakes.
+ */
 export const handler = ({
   queryStringParameters,
   ...event

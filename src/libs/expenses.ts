@@ -18,13 +18,26 @@ const ISO_DATE_LENGTH = "YYYY-MM-DD".length;
 // https://regex101.com/?flavor=javascript&regex=%5E%5Cd%7B1%2C7%7D%28%5C.%5Cd%7B1%2C2%7D%29%3F%24&flags=gm&testString=25%0A25.5%0A25.50%0A-1%0A%2425%0A1%2C000%0A1.234
 const AMOUNT_PATTERN = /^\d{1,7}(\.\d{1,2})?$/;
 
-/** Builds the result for input that breaks the rules. */
+/**
+ * Builds the result for input that breaks the rules.
+ *
+ * @param {...string} errors - What to tell the employee, one text for each problem.
+ * @returns {{ readonly kind: "invalid"; readonly errors: readonly string[] }} The `invalid` variant
+ *   that all the checks share.
+ */
 const invalid = (...errors: readonly string[]): { readonly kind: "invalid"; readonly errors: readonly string[] } => ({
   kind: "invalid",
   errors,
 });
 
-/** Each record starts with its line number in the file, for the error messages. */
+/**
+ * Each record starts with its line number in the file, for the error messages.
+ *
+ * @param {string} text - The content of the CSV file.
+ * @returns {ReadonlyArray<readonly string[]>} The records with the header first, each one with its
+ *   line number and fields.
+ * @throws {CsvError} If the text is not a CSV.
+ */
 const readRecords = (text: string): ReadonlyArray<readonly string[]> =>
   parse(text, {
     bom: true,
@@ -33,13 +46,24 @@ const readRecords = (text: string): ReadonlyArray<readonly string[]> =>
     on_record: (fields, { lines }) => [String(lines), ...fields],
   });
 
-/** Names the fields of a record. A missing field becomes empty text, which the checks reject. */
+/**
+ * Names the fields of a record. A missing field becomes empty text, which the checks reject.
+ *
+ * @param {readonly string[]} record - The line number, and the fields in the order of the header.
+ * @returns {ExpenseRow} The row, not checked yet.
+ */
 const toRow = (record: readonly string[]): ExpenseRow => {
   const [line, date = "", category = "", description = "", amount = ""] = record;
   return { line: Number(line), date, category, description, amount };
 };
 
-/** Reads the CSV and checks its shape. `checkExpense` checks the values of each line. */
+/**
+ * Reads the CSV and checks its shape. `checkExpense` checks the values of each line.
+ *
+ * @param {string} text - The content of the CSV file.
+ * @returns {ParsedCsv} The rows, or the first problem with the file.
+ * @throws {Error} Only for failures that are not the file's fault.
+ */
 export const parseExpenseCsv = (text: string): ParsedCsv => {
   try {
     const [header, ...records] = readRecords(text);
@@ -58,18 +82,33 @@ export const parseExpenseCsv = (text: string): ParsedCsv => {
   }
 };
 
-/** Accepts only real calendar dates written as `YYYY-MM-DD`. */
+/**
+ * Accepts only real calendar dates written as `YYYY-MM-DD`.
+ *
+ * @param {string} text - The date to check.
+ * @returns {boolean} Whether that day exists.
+ */
 const isDate = (text: string): boolean => {
   const date = new Date(`${text}T00:00:00Z`);
   // Comparing back rejects days that do not exist, which Date may move to the next month.
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, ISO_DATE_LENGTH) === text;
 };
 
-/** Converts dollars to whole cents. Returns 0, which is never a valid amount, for bad text. */
+/**
+ * Converts dollars to whole cents.
+ *
+ * @param {string} amount - Dollars as the employee wrote them, such as `25.50`.
+ * @returns {number} The cents, or 0 for bad text, because 0 is never a valid amount.
+ */
 const toCents = (amount: string): number =>
   AMOUNT_PATTERN.test(amount) ? Math.round(Number(amount) * CENTS_PER_DOLLAR) : 0;
 
-/** Checks one line against every rule, so the employee sees all its problems together. */
+/**
+ * Checks one line against every rule, so the employee sees all its problems together.
+ *
+ * @param {ExpenseRow} row - One line of the CSV.
+ * @returns {ExpenseCheck} The expense in cents, or every problem of the line.
+ */
 export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
   const amountCents = toCents(amount);
   const rules: ReadonlyArray<readonly [passed: boolean, error: string]> = [
@@ -82,7 +121,12 @@ export const checkExpense = ({ amount, ...row }: ExpenseRow): ExpenseCheck => {
   return errors.length ? invalid(...errors) : { kind: "valid", expense: { ...row, amountCents } };
 };
 
-/** One invalid line rejects the whole report, so its employee gets every error at once. */
+/**
+ * One invalid line rejects the whole report, so its employee gets every error at once.
+ *
+ * @param {readonly ExpenseCheck[]} checks - The checks of all lines, in the order of the file.
+ * @returns {ReviewSummary} The expenses with their total, or every error.
+ */
 export const summarizeChecks = (checks: readonly ExpenseCheck[]): ReviewSummary => {
   const errors = checks.flatMap((check) => (check.kind === "invalid" ? check.errors : []));
   if (errors.length) return invalid(...errors);

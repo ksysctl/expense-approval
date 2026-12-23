@@ -26,7 +26,14 @@ export interface SignIn {
   readonly loginUrl: string;
 }
 
-/** Creates the user pool, its managers group, and the public client that the page signs in with. */
+/**
+ * Creates the user pool, its managers group, and the public client that the page signs in with.
+ *
+ * @param {Construct} scope - The CDK construct that will contain the resources.
+ * @param {SignInProps} props - The stage, the page's address, and MiniStack's address if it runs
+ *   there.
+ * @returns {SignIn} The pool and client, and the address of the sign-in page.
+ */
 export const createSignIn = (scope: Construct, { stage, pageOrigin, localEndpoint }: SignInProps): SignIn => {
   const pool = new UserPool(scope, "UsersPool", {
     userPoolName: resourceName({ stage, name: "users", type: "pool" }),

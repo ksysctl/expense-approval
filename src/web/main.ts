@@ -32,13 +32,28 @@ const client = createReportsClient({
   onRefusedToken: clearSession,
 });
 
-/** Replaces the content of the page. */
+/**
+ * Replaces the content of the page.
+ *
+ * @param {...Node} nodes - The new content.
+ */
 const show = (...nodes: readonly Node[]): void => document.querySelector("#view")?.replaceChildren(...nodes);
 
-/** Tells if the person is still on the same view, after waiting for the API. */
+/**
+ * Tells if the person is still on the same view, after waiting for the API.
+ *
+ * @param {string} hash - The address of the view before the wait.
+ * @returns {boolean} Whether it is still the address.
+ */
 const isOpen = (hash: string): boolean => location.hash === hash;
 
-/** Refreshes until the status is final or the person leaves. */
+/**
+ * Refreshes until the status is final or the person leaves.
+ *
+ * @param {string} id - The report's id.
+ * @param {(report: ReportView) => void} onChange - Draws the report, only when its status is new.
+ * @param {ReportStatus} [shownStatus] - The status that is on the page already.
+ */
 const followReport = async (
   id: string,
   onChange: (report: ReportView) => void,
@@ -54,7 +69,11 @@ const followReport = async (
   if (isOpen(hash)) await followReport(id, onChange, report.status);
 };
 
-/** Opens a report, and keeps it up to date. */
+/**
+ * Opens a report, and keeps it up to date.
+ *
+ * @param {string} id - The report's id.
+ */
 const showReport = (id: string): Promise<void> => followReport(id, (report) => show(reportDetails(report)));
 
 /** Opens the list of reports that wait for a manager. */
@@ -64,7 +83,11 @@ const showApprovals = async (): Promise<void> => {
   if (isOpen(hash)) show(approvalsView(reports));
 };
 
-/** Opens a report for a manager, with the form to decide on it if it is pending. */
+/**
+ * Opens a report for a manager, with the form to decide on it if it is pending.
+ *
+ * @param {string} id - The report's id.
+ */
 const showDecision = async (id: string): Promise<void> => {
   const { hash } = location;
   const report = await client.view(id);
@@ -90,7 +113,11 @@ const ROUTES: Readonly<Record<string, (id?: string) => Promise<void>>> = {
 const showSignIn = (): void =>
   show(signInView(async () => location.assign(await startSignIn(SIGN_IN, location.hash))));
 
-/** Shows what the address asks for, or the sign-in view when nobody is signed in. */
+/**
+ * Shows what the address asks for, or the sign-in view when nobody is signed in.
+ *
+ * @returns {Promise<void>} Settles when the view is on the page. Errors are shown, not thrown.
+ */
 const openRoute = async (): Promise<void> => {
   const session = readSession();
   const items = session ? menuItems(session.user, () => location.assign(signOut(SIGN_IN))) : [];

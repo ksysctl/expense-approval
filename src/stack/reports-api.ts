@@ -37,7 +37,14 @@ interface Endpoint {
   readonly environment?: Readonly<Record<string, string>>;
 }
 
-/** Creates the HTTP API. Every route needs an access token, and each Lambda gets only the actions it uses. */
+/**
+ * Creates the HTTP API. Every route needs an access token, and each Lambda gets only the actions it
+ * uses.
+ *
+ * @param {Construct} scope - The CDK construct that will contain the resources.
+ * @param {ReportsApiProps} props - The stage, and the resources behind the API.
+ * @returns {HttpApi} The API, with all its routes.
+ */
 export const createReportsApi = (scope: Construct, props: ReportsApiProps): HttpApi => {
   const { stage, table, uploads, workflow, pageOrigin, signIn } = props;
   const api = new HttpApi(scope, "ReportsApi", {
@@ -54,7 +61,12 @@ export const createReportsApi = (scope: Construct, props: ReportsApiProps): Http
     defaultAuthorizationScopes: ACCESS_SCOPES,
   });
 
-  /** Adds a route with its own Lambda, which is returned so that it can get permissions. */
+  /**
+   * Adds a route with its own Lambda, which is returned so that it can get permissions.
+   *
+   * @param {Endpoint} endpoint - The route, and the handler that answers it.
+   * @returns {NodejsFunction} The endpoint's function.
+   */
   const addEndpoint = ({ id, name, type, path, environment }: Endpoint): NodejsFunction => {
     const endpoint = createNodeLambda(scope, id, {
       stage,

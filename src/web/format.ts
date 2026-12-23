@@ -20,8 +20,18 @@ export const STATUS_TEXT = {
   [ReportStatus.Failed]: { label: "Could not be reviewed", tone: "bad" },
 } as const satisfies Readonly<Record<ReportStatus, StatusText>>;
 
-/** Shows cents as US dollars, such as `$25.50`. */
+/**
+ * Shows cents as US dollars, such as `$25.50`.
+ *
+ * @param {number} cents - The amount in cents.
+ * @returns {string} The amount in dollars.
+ */
 export const formatCents = (cents: number): string => dollars.format(cents / CENTS_PER_DOLLAR);
 
-/** Shows an ISO time in the time zone of the browser. */
+/**
+ * Shows an ISO time in the time zone of the browser.
+ *
+ * @param {string} iso - The time as the API sends it.
+ * @returns {string} The date and time, such as `Dec 23, 2026, 10:59 AM`.
+ */
 export const formatTime = (iso: string): string => dateTime.format(new Date(iso));

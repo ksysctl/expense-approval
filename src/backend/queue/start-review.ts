@@ -12,7 +12,12 @@ const WORKFLOW_ARN = requireEnv("WORKFLOW_ARN");
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 const workflows = new SFNClient();
 
-/** Moves the report to `UPLOADED`. Safe to repeat, because SQS can deliver a message twice. */
+/**
+ * Moves the report to `UPLOADED`. Safe to repeat, because SQS can deliver a message twice.
+ *
+ * @param {string} reportId - The report's id.
+ * @throws {Error} If the report does not exist, or DynamoDB fails.
+ */
 const markUploaded = async (reportId: string): Promise<void> => {
   try {
     await client.send(
@@ -37,7 +42,12 @@ const markUploaded = async (reportId: string): Promise<void> => {
   }
 };
 
-/** Starts the review of a report, at most once. */
+/**
+ * Starts the review of a report, at most once.
+ *
+ * @param {string} reportId - The report's id, which also names the execution.
+ * @throws {Error} If the report does not exist, or an AWS call fails.
+ */
 const startReview = async (reportId: string): Promise<void> => {
   await markUploaded(reportId);
   try {
@@ -50,7 +60,13 @@ const startReview = async (reportId: string): Promise<void> => {
   }
 };
 
-/** Handles one message, and returns it as a failure if it has to be delivered again. */
+/**
+ * Handles one message, and returns it as a failure if it has to be delivered again.
+ *
+ * @param {SQSRecord} record - The queue message, with an S3 event as its body.
+ * @returns {Promise<readonly SQSBatchItemFailure[]>} The message's id if it failed, or else an
+ *   empty list.
+ */
 const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly SQSBatchItemFailure[]> => {
   try {
     await Promise.all(parseUploadedKeys(body).map((key) => startReview(reportIdFromKey(key))));
@@ -62,7 +78,12 @@ const processMessage = async ({ body, messageId }: SQSRecord): Promise<readonly 
   }
 };
 
-/** Starts a review for every CSV that S3 announces through the queue. */
+/**
+ * Starts a review for every CSV that S3 announces through the queue.
+ *
+ * @param {Pick<SQSEvent, "Records">} event - The batch of queue messages.
+ * @returns {Promise<SQSBatchResponse>} The messages that SQS has to deliver again.
+ */
 export const handler = async (event: Pick<SQSEvent, "Records">): Promise<SQSBatchResponse> => {
   const failures = await Promise.all(event.Records.map(processMessage));
   return { batchItemFailures: failures.flat() };

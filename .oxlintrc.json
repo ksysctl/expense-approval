@@ -58,9 +58,19 @@
       }
     ],
     "jsdoc-js/require-description": ["error", { "contexts": ["any"] }],
-    "jsdoc-js/check-param-names": "error",
-    "jsdoc-js/check-tag-names": "error",
-    "jsdoc-js/no-types": "error"
+    "jsdoc-js/check-tag-names": ["error", { "typed": false }],
+    // A destructured parameter is documented as one, under any name.
+    "jsdoc-js/check-param-names": ["error", { "checkDestructured": false }],
+    "jsdoc-js/require-param": ["error", { "checkDestructured": false, "enableFixer": false }],
+    "jsdoc-js/require-param-type": "error",
+    "jsdoc-js/require-param-description": "error",
+    // Only for functions that return a value: "void" and "Promise<void>" need no tag,
+    // unless the function returns the promise of another call.
+    "jsdoc-js/require-returns": ["error", { "enableFixer": false }],
+    "jsdoc-js/require-returns-type": "error",
+    "jsdoc-js/require-returns-description": "error",
+    "jsdoc-js/require-throws": "error",
+    "jsdoc-js/require-throws-type": "error"
   }  ,
   "overrides": [
     {

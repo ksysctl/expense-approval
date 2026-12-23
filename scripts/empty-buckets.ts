@@ -5,7 +5,12 @@ import { readOutput } from "./outputs";
 
 const s3 = createS3Client();
 
-/** Deletes every object, because CloudFormation refuses to delete a bucket that has any. */
+/**
+ * Deletes every object, because CloudFormation refuses to delete a bucket that has any.
+ *
+ * @param {string} Bucket - The bucket's name.
+ * @throws {Error} If S3 could not delete some of the objects.
+ */
 const emptyBucket = async (Bucket: string): Promise<void> => {
   for await (const { Contents = [] } of paginateListObjectsV2({ client: s3 }, { Bucket })) {
     if (!Contents.length) continue;

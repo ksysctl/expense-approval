@@ -13,7 +13,11 @@ const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-/** The workflow waits until somebody sends this token back with a decision. */
+/**
+ * The workflow waits until somebody sends this token back with a decision.
+ *
+ * @param {RequestApprovalInput} input - The report's id, and the token that resumes the workflow.
+ */
 export const handler = async ({ reportId, taskToken }: RequestApprovalInput): Promise<void> => {
   await client.send(new PutCommand({ TableName: TABLE_NAME, Item: { ...approvalKey(reportId), taskToken } }));
 };

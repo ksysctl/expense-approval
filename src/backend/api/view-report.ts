@@ -18,7 +18,14 @@ const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-/** `GET /reports/{id}`: returns a report with its expenses and history, to its owner or a manager. */
+/**
+ * `GET /reports/{id}`: returns a report with its expenses and history, to its owner or a manager.
+ *
+ * @param {Pick<APIGatewayProxyEventV2, "pathParameters"> & SignedInEvent} event - The request, with
+ *   the report's id in its path.
+ * @returns {Promise<APIGatewayProxyStructuredResultV2>} The response for API Gateway, also for the
+ *   caller's mistakes.
+ */
 export const handler = ({
   pathParameters,
   ...event

@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { isRecord } from "../src/types";
 import { currentStage, stackName, StackOutput } from "../src/stack";
 
-/** Reads a value that the last deploy of the current stage wrote to its outputs file. */
+/**
+ * Reads a value that the last deploy of the current stage wrote to its outputs file.
+ *
+ * @param {StackOutput} name - Which output to read.
+ * @returns {string} The output's value.
+ * @throws {Error} If the stage has no such output, usually because it is not deployed.
+ */
 export const readOutput = (name: StackOutput): string => {
   const stage = currentStage();
   const file = `cdk-outputs.${stage}.json`;
@@ -13,7 +19,11 @@ export const readOutput = (name: StackOutput): string => {
   return value;
 };
 
-/** The amazonaws.com URL does not resolve to MiniStack, which serves the API under a path instead. */
+/**
+ * The amazonaws.com URL does not resolve to MiniStack, which serves the API under a path instead.
+ *
+ * @returns {string} The API's base URL, without a slash at the end.
+ */
 export const apiUrl = (): string => {
   const localEndpoint = process.env.AWS_ENDPOINT_URL;
   return localEndpoint

@@ -20,20 +20,40 @@ const PENDING_KEY = "pending-sign-in";
 const RANDOM_BYTES = 32;
 const MS_PER_SECOND = 1000;
 
-/** Encodes bytes as PKCE requires: base64 for URLs, without padding. */
+/**
+ * Encodes bytes as PKCE requires: base64 for URLs, without padding.
+ *
+ * @param {Uint8Array} bytes - The bytes to encode.
+ * @returns {string} The encoded text.
+ */
 const toBase64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
-/** Decodes a part of a token. As UTF-8, or names with accents would break. */
+/**
+ * Decodes a part of a token. As UTF-8, or names with accents would break.
+ *
+ * @param {string} text - The encoded text.
+ * @returns {string} The decoded text.
+ */
 const fromBase64Url = (text: string): string =>
   new TextDecoder().decode(
     Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) => char.charCodeAt(0)),
   );
 
-/** A value that nobody can guess, for the PKCE verifier and the state. */
+/**
+ * A value that nobody can guess, for the PKCE verifier and the state.
+ *
+ * @returns {string} 32 random bytes, encoded for a URL.
+ */
 const randomText = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(RANDOM_BYTES)));
 
-/** Parses JSON that should be an object. Anything else becomes an empty one. */
+/**
+ * Parses JSON that should be an object. Anything else becomes an empty one.
+ *
+ * @param {string} json - The JSON text.
+ * @returns {Readonly<Record<string, unknown>>} The object, with fields that are not checked yet.
+ * @throws {SyntaxError} If the text is not JSON.
+ */
 const parseRecord = (json: string): Readonly<Record<string, unknown>> => {
   const value: unknown = JSON.parse(json);
   return isRecord(value) ? value : {};
@@ -43,8 +63,10 @@ const parseRecord = (json: string): Readonly<Record<string, unknown>> => {
 export const clearSession = (): void => sessionStorage.removeItem(TOKEN_KEY);
 
 /**
- * Who signed in, until the token expires. Nothing checks the signature here: this only decides
- * what the page shows, and the API checks every request itself.
+ * Who signed in, until the token expires. Nothing checks the signature here: this only decides what
+ * the page shows, and the API checks every request itself.
+ *
+ * @returns {Session | undefined} The session, or `undefined` if there is none or it expired.
  */
 export const readSession = (): Session | undefined => {
   const token = sessionStorage.getItem(TOKEN_KEY);
@@ -55,7 +77,13 @@ export const readSession = (): Session | undefined => {
   return { token, user: { name: username, isManager: Array.isArray(groups) && groups.includes(MANAGERS_GROUP) } };
 };
 
-/** The address of the sign-in page. Remembers what `finishSignIn` needs when the person returns. */
+/**
+ * The address of the sign-in page. Remembers what `finishSignIn` needs when the person returns.
+ *
+ * @param {SignInConfig} config - The addresses, and the client id.
+ * @param {string} hash - Where the person was, to return there afterwards.
+ * @returns {Promise<string>} The full address to send the person to.
+ */
 export const startSignIn = async ({ loginUrl, clientId, pageUrl }: SignInConfig, hash: string): Promise<string> => {
   const verifier = randomText();
   const state = randomText();
@@ -73,7 +101,14 @@ export const startSignIn = async ({ loginUrl, clientId, pageUrl }: SignInConfig,
   return `${loginUrl}/oauth2/authorize?${query}`;
 };
 
-/** Trades the code that Cognito put in the address for a token. Returns the hash to go back to. */
+/**
+ * Trades the code that Cognito put in the address for a token.
+ *
+ * @param {SignInConfig} config - The addresses, and the client id.
+ * @param {URLSearchParams} returned - The query that Cognito added to the page's address.
+ * @returns {Promise<string>} The hash to go back to, or empty text.
+ * @throws {Error} If the code is missing, is not for this tab, or is refused.
+ */
 export const finishSignIn = async (
   { loginUrl, clientId, pageUrl }: SignInConfig,
   returned: URLSearchParams,
@@ -101,7 +136,12 @@ export const finishSignIn = async (
   return typeof hash === "string" ? hash : "";
 };
 
-/** Signs out of this page. The address that is returned also signs out of Cognito. */
+/**
+ * Signs out of this page. The address that is returned also signs out of Cognito.
+ *
+ * @param {SignInConfig} config - The addresses, and the client id.
+ * @returns {string} The full address to send the person to.
+ */
 export const signOut = ({ loginUrl, clientId, pageUrl }: SignInConfig): string => {
   clearSession();
   return `${loginUrl}/logout?${new URLSearchParams({ client_id: clientId, logout_uri: pageUrl })}`;

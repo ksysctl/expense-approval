@@ -25,8 +25,14 @@ export interface WebPage {
 }
 
 /**
- * MiniStack has no HTTPS, and a browser cannot open its cloudfront.net address. Browsers do
- * resolve every name under .localhost to this computer, so the page gets one of those.
+ * MiniStack has no HTTPS, and a browser cannot open its cloudfront.net address. Browsers do resolve
+ * every name under .localhost to this computer, so the page gets one of those.
+ *
+ * @param {Distribution} distribution - The distribution to give the address to.
+ * @param {string} name - The first part of the host name.
+ * @param {string} endpoint - MiniStack's address, for its port.
+ * @returns {string} The page's local address.
+ * @throws {Error} If CDK changes how it builds a distribution.
  */
 const serveLocally = (distribution: Distribution, name: string, endpoint: string): string => {
   const { defaultChild } = distribution.node;
@@ -37,7 +43,13 @@ const serveLocally = (distribution: Distribution, name: string, endpoint: string
   return `http://${host}:${new URL(endpoint).port}`;
 };
 
-/** Creates the private bucket for the page, and the CloudFront distribution that serves it. */
+/**
+ * Creates the private bucket for the page, and the CloudFront distribution that serves it.
+ *
+ * @param {Construct} scope - The CDK construct that will contain the resources.
+ * @param {WebPageProps} props - The stage, and MiniStack's address if it runs there.
+ * @returns {WebPage} The bucket to publish to, and the page's address.
+ */
 export const createWebPage = (scope: Construct, { stage, localEndpoint }: WebPageProps): WebPage => {
   const { account } = Stack.of(scope);
   const name = resourceName({ stage, name: "expenses", type: "web" });

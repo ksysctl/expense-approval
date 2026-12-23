@@ -17,11 +17,21 @@ const MAX_TOKEN_LENGTH = 36;
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-/** Differs from the token of save-result, or DynamoDB would refuse a decision made within 10 minutes. */
+/**
+ * Differs from the token of save-result, or DynamoDB would refuse a decision made within 10
+ * minutes.
+ *
+ * @param {string} reportId - The report's id.
+ * @returns {string} The same token for every attempt to save this report's decision.
+ */
 const requestToken = (reportId: string): string =>
   createHash("sha256").update(`decision:${reportId}`).digest("hex").slice(0, MAX_TOKEN_LENGTH);
 
-/** Workflow step: saves the decision in the report and its history, and drops the used task token. */
+/**
+ * Workflow step: saves the decision in the report and its history, and drops the used task token.
+ *
+ * @param {SaveDecisionInput} input - The report's id, and the decision to save.
+ */
 export const handler = async ({ reportId, decision }: SaveDecisionInput): Promise<void> => {
   await client.send(
     new TransactWriteCommand({

@@ -16,7 +16,12 @@ const SUMMARY = {
 };
 const VIEW = { ...SUMMARY, expenses: [], history: [] };
 
-/** Fakes the server's next answer. */
+/**
+ * Fakes the server's next answer.
+ *
+ * @param {unknown} body - Sent as JSON.
+ * @param {number} [status=200] - The HTTP status.
+ */
 const answer = (body: unknown, status = 200): void => {
   fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status }));
 };

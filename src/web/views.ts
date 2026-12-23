@@ -5,10 +5,24 @@ import { formatCents, formatTime, STATUS_TEXT } from "./format";
 
 const EXAMPLE_CSV = `${EXPENSE_COLUMNS.join()}\n2026-12-01,taxi,Airport,25.50\n2026-12-02,hotel,"Lima, 2 nights",310\n`;
 
-/** A table that scrolls sideways on its own, so a narrow screen does not break the page. */
+/**
+ * A table that scrolls sideways on its own, so a narrow screen does not break the page.
+ *
+ * @param {readonly string[]} headings - The column titles.
+ * @param {ReadonlyArray<ReadonlyArray<Node | string>>} rows - The cells of each row, in the order
+ *   of the titles.
+ * @returns {HTMLElement} The table in its scrolling box.
+ */
 const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<Node | string>>): HTMLElement => {
   // The amount is always the last column.
-  /** A cell of the table, aligned as an amount if it is in the last column. */
+  /**
+   * A cell of the table, aligned as an amount if it is in the last column.
+   *
+   * @param {"td" | "th"} tag - `th` for a title, `td` for a value.
+   * @param {Node | string} content - What the cell shows.
+   * @param {number} index - The column, counted from 0.
+   * @returns {HTMLElement} The cell.
+   */
   const cell = (tag: "td" | "th", content: Node | string, index: number): HTMLElement =>
     element(tag, { className: index === headings.length - 1 ? "amount" : "" }, content);
   return element(
@@ -27,7 +41,12 @@ const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<No
   );
 };
 
-/** The cells of an expense, in the order of the table's headings. */
+/**
+ * The cells of an expense, in the order of the table's headings.
+ *
+ * @param {Expense} expense - The expense to show.
+ * @returns {readonly string[]} The text of each cell.
+ */
 const expenseRow = ({ date, category, description, amountCents }: Expense): readonly string[] => [
   date,
   category,
@@ -35,11 +54,21 @@ const expenseRow = ({ date, category, description, amountCents }: Expense): read
   formatCents(amountCents),
 ];
 
-/** One decision as a sentence: what, who, when and why. */
+/**
+ * One decision as a sentence: what, who, when and why.
+ *
+ * @param {Decision} decision - An entry of the report's history.
+ * @returns {HTMLElement} The list item.
+ */
 const historyLine = ({ status, by, at, comment }: Decision): HTMLElement =>
   element("li", {}, `${STATUS_TEXT[status].label} by ${by}, ${formatTime(at)}${comment ? `: ${comment}` : ""}`);
 
-/** Everything about one report. Parts without content are left out. */
+/**
+ * Everything about one report. Parts without content are left out.
+ *
+ * @param {ReportView} report - The report to show.
+ * @returns {HTMLElement} The section for the page.
+ */
 export const reportDetails = (report: ReportView): HTMLElement => {
   const { title, employee, createdAt, status, totalCents, errors = [], expenses, history } = report;
   const { label, tone } = STATUS_TEXT[status];
@@ -69,7 +98,12 @@ export const reportDetails = (report: ReportView): HTMLElement => {
   );
 };
 
-/** The view for people who are not signed in. */
+/**
+ * The view for people who are not signed in.
+ *
+ * @param {() => Promise<void>} signIn - Runs when the button is pressed.
+ * @returns {HTMLElement} The section for the page.
+ */
 export const signInView = (signIn: () => Promise<void>): HTMLElement => {
   const message = element("p", { className: "error", role: "alert" });
   const form = element("form", {}, message, element("div", { className: "actions" }, element("button", {}, "Sign in")));
@@ -77,7 +111,13 @@ export const signInView = (signIn: () => Promise<void>): HTMLElement => {
   return element("section", {}, element("h1", {}, "Sign in to continue"), form);
 };
 
-/** The menu. Hiding the approvals from employees is only for clarity: the API checks the role. */
+/**
+ * The menu. Hiding the approvals from employees is only for clarity: the API checks the role.
+ *
+ * @param {User} user - Who is signed in.
+ * @param {() => void} signOut - Runs when the sign-out button is pressed.
+ * @returns {readonly Node[]} The links, the username and the button.
+ */
 export const menuItems = ({ name, isManager }: User, signOut: () => void): readonly Node[] => [
   element("a", { href: "#/new" }, "New report"),
   ...(isManager ? [element("a", { href: "#/approvals" }, "Approvals")] : []),
@@ -85,7 +125,13 @@ export const menuItems = ({ name, isManager }: User, signOut: () => void): reado
   element("button", { type: "button", className: "secondary", onclick: signOut }, "Sign out"),
 ];
 
-/** The form for a new report. Calls `openReport` with its id after the upload. */
+/**
+ * The form for a new report. Calls `openReport` with its id after the upload.
+ *
+ * @param {ReportsClient} client - Sends the report to the API.
+ * @param {(id: string) => void} openReport - Runs after the upload, with the report's id.
+ * @returns {HTMLElement} The section for the page.
+ */
 export const newReportView = (client: ReportsClient, openReport: (id: string) => void): HTMLElement => {
   const title = element("input", { name: "title", required: true });
   const csv = element("input", { name: "csv", type: "file", accept: ".csv,text/csv", required: true });
@@ -115,7 +161,12 @@ export const newReportView = (client: ReportsClient, openReport: (id: string) =>
   return element("section", {}, element("h1", {}, "New report"), form);
 };
 
-/** The cells of a pending report, with a link to decide on it. */
+/**
+ * The cells of a pending report, with a link to decide on it.
+ *
+ * @param {ReportSummary} report - A report from the list.
+ * @returns {ReadonlyArray<Node | string>} The content of each cell.
+ */
 const pendingRow = ({ id, title, employee, createdAt, totalCents = 0 }: ReportSummary): ReadonlyArray<Node | string> => [
   element("a", { href: `#/approvals/${id}` }, title),
   employee,
@@ -123,7 +174,12 @@ const pendingRow = ({ id, title, employee, createdAt, totalCents = 0 }: ReportSu
   formatCents(totalCents),
 ];
 
-/** The list of reports that wait for a manager. */
+/**
+ * The list of reports that wait for a manager.
+ *
+ * @param {readonly ReportSummary[]} reports - The pending reports, which may be none.
+ * @returns {HTMLElement} The section for the page.
+ */
 export const approvalsView = (reports: readonly ReportSummary[]): HTMLElement =>
   element(
     "section",
@@ -134,7 +190,14 @@ export const approvalsView = (reports: readonly ReportSummary[]): HTMLElement =>
       : element("p", { className: "muted" }, "No reports are waiting. Reports over $500 appear here."),
   );
 
-/** The form to approve or reject a report. Calls `onDecided` after the API accepts it. */
+/**
+ * The form to approve or reject a report. Calls `onDecided` after the API accepts it.
+ *
+ * @param {ReportsClient} client - Sends the decision to the API.
+ * @param {string} id - The report's id.
+ * @param {() => void} onDecided - Runs after the API accepts the decision.
+ * @returns {HTMLElement} The section for the page.
+ */
 export const decisionForm = (client: ReportsClient, id: string, onDecided: () => void): HTMLElement => {
   const comment = element("input", { name: "comment" });
   const message = element("p", { className: "error", role: "alert" });
@@ -163,6 +226,10 @@ export const decisionForm = (client: ReportsClient, id: string, onDecided: () =>
   return element("section", {}, element("h2", {}, "Your decision"), form);
 };
 
-/** Shown instead of the form, because nobody may decide on their own report. */
+/**
+ * Shown instead of the form, because nobody may decide on their own report.
+ *
+ * @returns {HTMLElement} The paragraph for the page.
+ */
 export const ownReportNote = (): HTMLElement =>
   element("p", { className: "muted" }, "This is your own report, so another manager must decide.");

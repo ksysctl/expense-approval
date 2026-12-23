@@ -21,7 +21,12 @@ const cognito = new CognitoIdentityProviderClient();
 const UserPoolId = readOutput(StackOutput.UserPoolId);
 const ClientId = readOutput(StackOutput.ClientId);
 
-/** Creates a user with a permanent password, and signs in without the sign-in page. */
+/**
+ * Creates a user with a permanent password, and signs in without the sign-in page.
+ *
+ * @param {User} user - The name, and whether to add the user to the managers.
+ * @returns {Promise<TestUser>} The user with an access token.
+ */
 const createUser = async ({ name: Username, isManager }: User): Promise<TestUser> => {
   // The ending has one of each kind of character that Cognito asks for.
   const Password = `${randomBytes(12).toString("base64url")}aA1!`;
@@ -42,7 +47,13 @@ const createUser = async ({ name: Username, isManager }: User): Promise<TestUser
   return { name: Username, isManager, token: AuthenticationResult.AccessToken };
 };
 
-/** Runs the work with new users, and always deletes them afterwards. */
+/**
+ * Runs the work with new users, and always deletes them afterwards.
+ *
+ * @param {readonly User[]} users - The users to create.
+ * @param {(users: readonly TestUser[]) => Promise<void>} work - Gets the signed-in users, in the
+ *   same order.
+ */
 export const withTestUsers = async (
   users: readonly User[],
   work: (users: readonly TestUser[]) => Promise<void>,

@@ -15,7 +15,14 @@ export interface NodeLambdaProps {
   readonly timeout?: Duration;
 }
 
-/** Each function gets its own role, so a grant to one never reaches another. */
+/**
+ * Each function gets its own role, so a grant to one never reaches another.
+ *
+ * @param {Construct} scope - The CDK construct that will contain the resources.
+ * @param {string} id - The construct's id, unique in its scope.
+ * @param {NodeLambdaProps} props - The name, code and settings of the function.
+ * @returns {NodejsFunction} The function, without permissions except for its own logs.
+ */
 export const createNodeLambda = (scope: Construct, id: string, props: NodeLambdaProps): NodejsFunction => {
   const { stage, name, type, entry, environment, timeout } = props;
   return new NodejsFunction(scope, id, {

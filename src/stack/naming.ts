@@ -37,7 +37,12 @@ const DEFAULT_STAGE = "dev";
 // https://regex101.com/?flavor=javascript&regex=%5E%5Ba-z%5D%5Ba-z0-9%5D%7B0%2C9%7D%24&flags=gm&testString=dev%0Apr42%0ADev%0Amy-stage%0A42
 const STAGE_PATTERN = /^[a-z][a-z0-9]{0,9}$/;
 
-/** The stage from `STAGE`. Throws if it could not be part of a resource name. */
+/**
+ * The stage from `STAGE`.
+ *
+ * @returns {string} The stage, or `dev` if `STAGE` is not set.
+ * @throws {Error} If the stage could not be part of a resource name.
+ */
 export const currentStage = (): string => {
   const stage = process.env.STAGE || DEFAULT_STAGE;
   if (!STAGE_PATTERN.test(stage)) {
@@ -46,10 +51,20 @@ export const currentStage = (): string => {
   return stage;
 };
 
-/** The only place that builds names: <prefix>-<stage>-<name>-<type>. */
+/**
+ * The only place that builds names: <prefix>-<stage>-<name>-<type>.
+ *
+ * @param {ResourceId} resource - The stage, name and type of the resource.
+ * @returns {string} The full name, such as `ea-dev-reports-table`.
+ */
 export const resourceName = ({ stage, name, type }: ResourceId): string =>
   [PREFIX, stage, name, type].join("-");
 
-/** The name of the CloudFormation stack, which the scripts also need to find its outputs. */
+/**
+ * The name of the CloudFormation stack, which the scripts also need to find its outputs.
+ *
+ * @param {string} stage - The stage to deploy to.
+ * @returns {string} The full name, such as `ea-dev-expense-approval-stack`.
+ */
 export const stackName = (stage: string): string =>
   resourceName({ stage, name: "expense-approval", type: "stack" });

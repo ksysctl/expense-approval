@@ -6,7 +6,11 @@ import { ExpenseApprovalStack } from "../../src/stack";
 
 const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test", { stage: "test" }));
 
-/** The workflow's definition is text around references that CloudFormation fills in later. */
+/**
+ * The workflow's definition is text around references that CloudFormation fills in later.
+ *
+ * @returns {Readonly<Record<string, unknown>>} The workflow's states by name.
+ */
 const readStates = (): Readonly<Record<string, unknown>> => {
   const [machine] = Object.values(template.findResources("AWS::StepFunctions::StateMachine"));
   const parts: ReadonlyArray<unknown> = machine?.Properties.DefinitionString["Fn::Join"][1];

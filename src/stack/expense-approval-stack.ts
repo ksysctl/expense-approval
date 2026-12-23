@@ -43,7 +43,13 @@ const DLQ_RETENTION = Duration.days(14);
 
 /** The whole app: page, sign-in, API, uploads, review workflow and table. */
 export class ExpenseApprovalStack extends Stack {
-  /** Creates every resource. The page comes first, because CORS and the sign-in need its address. */
+  /**
+   * Creates every resource. The page comes first, because CORS and the sign-in need its address.
+   *
+   * @param {Construct} scope - The CDK app.
+   * @param {string} id - The name of the CloudFormation stack.
+   * @param {ExpenseApprovalStackProps} props - The stage, and MiniStack's address if it runs there.
+   */
   constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
     super(scope, id, props);
     const { stage, localEndpoint } = props;

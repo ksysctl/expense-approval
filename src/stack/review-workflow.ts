@@ -40,10 +40,25 @@ const RETRY = {
   backoffRate: 2,
 };
 
-/** Checks an uploaded report, and approves it if it is small or a manager agrees. Input: `{ reportId }`. */
+/**
+ * Checks an uploaded report, and approves it if it is small or a manager agrees. Input: `{ reportId
+ * }`.
+ *
+ * @param {Construct} scope - The CDK construct that will contain the resources.
+ * @param {ReviewWorkflowProps} props - The stage, and the resources behind the workflow.
+ * @returns {StateMachine} The state machine.
+ */
 export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProps): StateMachine => {
   const { stage, table, uploads } = props;
-  /** Creates the Lambda of one step. `name` is also the name of the handler's file. */
+  /**
+   * Creates the Lambda of one step. `name` is also the name of the handler's file.
+   *
+   * @param {string} id - The construct's id.
+   * @param {string} name - The handler's file, without its extension.
+   * @param {Readonly<Record<string, string>>} [environment={}] - The variables that the handler
+   *   reads.
+   * @returns {NodejsFunction} The step's function.
+   */
   const step = (id: string, name: string, environment: Readonly<Record<string, string>> = {}) =>
     createNodeLambda(scope, id, {
       stage,
@@ -111,6 +126,11 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
   /**
    * A state that saves the outcome of the automatic checks. A state has one successor, so each
    * branch needs its own.
+   *
+   * @param {string} id - The state's name in the workflow.
+   * @param {ReportStatus} status - The status that the report gets.
+   * @param {string} summaryPath - Where the state's input has the result of the checks.
+   * @returns {TaskStateBase} The state, with retries and failure handling.
    */
   const save = (id: string, status: ReportStatus, summaryPath: string): TaskStateBase =>
     new LambdaInvoke(scope, id, {
@@ -126,7 +146,13 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
       .addRetry(RETRY)
       .addCatch(markFailed, onFailure);
 
-  /** A state that saves a decision, made by a manager or by the time limit. */
+  /**
+   * A state that saves a decision, made by a manager or by the time limit.
+   *
+   * @param {string} id - The state's name in the workflow.
+   * @param {object} decision - The decision, or a reference to it in the state's input.
+   * @returns {TaskStateBase} The state, with retries and failure handling.
+   */
   const saveDecisionAs = (id: string, decision: object): TaskStateBase =>
     new LambdaInvoke(scope, id, {
       lambdaFunction: saveDecision,

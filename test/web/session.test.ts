@@ -7,19 +7,38 @@ const IN_AN_HOUR = Date.now() / 1000 + 3600;
 
 const fetchMock = vi.spyOn(globalThis, "fetch");
 
-/** An access token with these claims. Its signature is fake, because the page does not check it. */
+/**
+ * An access token with these claims. Its signature is fake, because the page does not check it.
+ *
+ * @param {object} claims - The content of the token.
+ * @returns {string} The token.
+ */
 const tokenWith = (claims: object): string => `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
 
-/** Fakes Cognito's next answer. */
+/**
+ * Fakes Cognito's next answer.
+ *
+ * @param {object} body - Sent as JSON.
+ * @param {number} [status=200] - The HTTP status.
+ */
 const answer = (body: object, status = 200): void => {
   fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status }));
 };
 
-/** Starts a sign-in, and returns the query that Cognito's page would get. */
+/**
+ * Starts a sign-in, and returns the query that Cognito's page would get.
+ *
+ * @returns {Promise<URLSearchParams>} The query, with the state and the PKCE challenge.
+ */
 const beginSignIn = async (): Promise<URLSearchParams> =>
   new URL(await startSignIn(CONFIG, "#/reports/42")).searchParams;
 
-/** Goes through a whole sign-in that ends with this token. */
+/**
+ * Goes through a whole sign-in that ends with this token.
+ *
+ * @param {string} token - The token that Cognito answers with.
+ * @returns {Promise<string>} The hash that the person returns to.
+ */
 const signInWith = async (token: string): Promise<string> => {
   const state = (await beginSignIn()).get("state") ?? "";
   answer({ access_token: token });

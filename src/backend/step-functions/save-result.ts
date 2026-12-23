@@ -15,7 +15,11 @@ const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-/** Workflow step: saves the status with the expenses or the errors, all or nothing. */
+/**
+ * Workflow step: saves the status with the expenses or the errors, all or nothing.
+ *
+ * @param {SaveResultInput} input - The report's id, its new status, and the result of the checks.
+ */
 export const handler = async ({ reportId, status, summary }: SaveResultInput): Promise<void> => {
   const { expenses, detail } =
     summary.kind === "valid"
