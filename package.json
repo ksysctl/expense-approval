@@ -1,0 +1,29 @@
+{
+  "name": "expense-approval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Expense report approval app on AWS, runnable locally",
+  "scripts": {
+    "deploy": "scripts/deploy.sh",
+    "destroy": "scripts/destroy.sh",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "synth": "cdk synth --quiet"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1196.0",
+    "@aws-sdk/lib-dynamodb": "^3.1196.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.166",
+    "@types/node": "^26.6.12",
+    "aws-cdk": "^2.1152.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
