@@ -7,6 +7,7 @@ import {
   decisionForm,
   menuItems,
   newReportView,
+  NEXT_PAGE,
   ownReportNote,
   reportDetails,
   signInView,
@@ -83,12 +84,16 @@ const followReport = async (
  */
 const showReport = (id: string): Promise<void> => followReport(id, (report) => show(reportDetails(report)));
 
-/** Opens the list of reports that wait for a manager. */
-const showApprovals = async (): Promise<void> => {
+/**
+ * Opens a page of the reports that wait for a manager.
+ *
+ * @param {string} [cursor] - Where the page starts. Without it, the first page.
+ */
+const showApprovals = async (cursor?: string): Promise<void> => {
   const { hash } = location;
-  const reports = await client.listPending();
+  const page = await client.listPending(cursor);
 
-  if (isOpen(hash)) show(approvalsView(reports));
+  if (isOpen(hash)) show(approvalsView(page, !cursor));
 };
 
 /**
@@ -113,10 +118,10 @@ const showDecision = async (id: string): Promise<void> => {
 /** Opens the form for a new report. */
 const showNew = async (): Promise<void> => show(newReportView(client, (id) => location.assign(`#/reports/${id}`)));
 
-const ROUTES: Readonly<Record<string, (id?: string) => Promise<void>>> = {
+const ROUTES: Readonly<Record<string, (id?: string, cursor?: string) => Promise<void>>> = {
   new: showNew,
   reports: (id) => (id ? showReport(id) : showNew()),
-  approvals: (id) => (id ? showDecision(id) : showApprovals()),
+  approvals: (id, cursor) => (id && id !== NEXT_PAGE ? showDecision(id) : showApprovals(cursor)),
 };
 
 /** Opens the view with the sign-in button. */
@@ -135,13 +140,13 @@ const openRoute = async (): Promise<void> => {
 
   if (!session) return showSignIn();
 
-  const [, name = "", id] = location.hash.split("/");
+  const [, name = "", id, cursor] = location.hash.split("/");
   document.querySelectorAll("nav a").forEach((link) => {
     if (link.getAttribute("href") === `#/${name || "new"}`) link.setAttribute("aria-current", "page");
   });
 
   try {
-    await (ROUTES[name] ?? showNew)(id);
+    await (ROUTES[name] ?? showNew)(id, cursor);
   } catch (err) {
     // The API refused the token, so signing in again is what helps.
     if (!readSession()) return openRoute();

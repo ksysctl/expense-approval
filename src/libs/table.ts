@@ -25,6 +25,17 @@ type ItemUpdate = Readonly<Omit<NonNullable<TransactItem["Update"]>, "TableName"
 /** Which items to read, and from which index. */
 type TableQuery = Readonly<Omit<QueryCommandInput, "TableName">>;
 
+/** One page of a query's result. */
+interface TablePage {
+  /** In the order of their sort key. */
+  readonly items: readonly JsonObject[];
+  /**
+   * Where the next page starts. Missing only on the last page: a page can be short, or even empty,
+   * and still not be the last one.
+   */
+  readonly lastKey?: JsonObject;
+}
+
 /** One write of a transaction. */
 type TableWrite =
   | { readonly kind: "put"; readonly item: TableItem }
@@ -62,18 +73,19 @@ export class Table {
   }
 
   /**
-   * Reads the items that match, from one page only: at most 1 MB, or the query's `Limit`.
+   * Reads one page of the items that match: at most 1 MB, or the query's `Limit`. For the next page,
+   * repeat the query with `lastKey` as its `ExclusiveStartKey`.
    *
    * @param {TableQuery} query - The key condition, and the index if it is not the table itself.
-   * @returns {Promise<readonly JsonObject[]>} The items, in the order of their sort key.
+   * @returns {Promise<TablePage>} The items, and where the next page starts.
    */
-  async query(query: TableQuery): Promise<readonly JsonObject[]> {
-    const { Items = [] } = await this.client.send(new QueryCommand({
+  async query(query: TableQuery): Promise<TablePage> {
+    const { Items = [], LastEvaluatedKey } = await this.client.send(new QueryCommand({
       TableName: this.name,
       ...query,
     }));
 
-    return Items;
+    return { items: Items, lastKey: LastEvaluatedKey };
   }
 
   /**

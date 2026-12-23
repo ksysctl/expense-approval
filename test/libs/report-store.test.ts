@@ -42,7 +42,51 @@ describe("ReportStore", () => {
 
   test("listByStatus returns the reports without their keys", async () => {
     send.mockImplementation(async () => ({ Items: [reportItem] }));
-    expect(await reports.listByStatus(ReportStatus.Pending)).toEqual([report]);
+    expect(await reports.listByStatus(ReportStatus.Pending)).toEqual({ reports: [report] });
+  });
+
+  test.each([
+    { name: "101 reports", pageSize: 100, pages: [100, 1] },
+    { name: "a page that ends early at 1 MB", pageSize: 40, pages: [40, 40, 21] },
+  ])("listByStatus reaches every report once: $name", async ({ pageSize, pages }) => {
+    // Two reports for each time, so only the id tells where a page ended.
+    const items = Array.from({ length: 101 }, (_, index) => {
+      const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+      const createdAt = new Date(Date.UTC(2026, 11, 1, 0, 0, Math.floor(index / 2))).toISOString();
+
+      return { ...reportItem, pk: `REPORT#${id}`, id, createdAt };
+    });
+    send.mockImplementation(async ({ input }) => {
+      const after = "ExclusiveStartKey" in input ? input.ExclusiveStartKey : undefined;
+      const start = after ? items.findIndex(({ pk, createdAt }) => pk === after.pk && createdAt === after.createdAt) + 1 : 0;
+      const Items = items.slice(start, start + pageSize);
+      const last = Items.at(-1);
+
+      return {
+        Items,
+        LastEvaluatedKey:
+          last && start + pageSize < items.length
+            ? { pk: last.pk, sk: last.sk, status: last.status, createdAt: last.createdAt }
+            : undefined,
+      };
+    });
+
+    /**
+     * Reads a page and all that follow.
+     *
+     * @param {string} [cursor] - Where to start.
+     * @returns {Promise<ReadonlyArray<readonly unknown[]>>} The ids on each page.
+     */
+    const readPages = async (cursor?: string): Promise<ReadonlyArray<readonly unknown[]>> => {
+      const page = await reports.listByStatus(ReportStatus.Pending, cursor);
+      const ids = page.reports.map(({ id }) => id);
+
+      return page.nextCursor === undefined ? [ids] : [ids, ...(await readPages(page.nextCursor))];
+    };
+
+    const found = await readPages();
+    expect(found.map(({ length }) => length)).toEqual(pages);
+    expect(found.flat()).toEqual(items.map(({ id }) => id));
   });
 
   test("findTaskToken returns the token, or undefined if the report does not wait", async () => {

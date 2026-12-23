@@ -33,6 +33,36 @@ describe("list-reports handler", () => {
     });
   });
 
+  test("returns a cursor that gets the next page of the same status only", async () => {
+    const LastEvaluatedKey = {
+      pk: "REPORT#3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f",
+      sk: "META",
+      status: "PENDING",
+      createdAt: "2026-12-23T10:00:00.000Z",
+    };
+    send.mockImplementationOnce(async () => ({ Items: [], LastEvaluatedKey }));
+    send.mockImplementationOnce(async () => ({ Items: [] }));
+    const first = await handler({
+      queryStringParameters: { status: "PENDING" },
+      ...MANAGER,
+    }, CONTEXT);
+    const { nextCursor: cursor } = JSON.parse(first.body ?? "");
+    const next = await handler({
+      queryStringParameters: { status: "PENDING", cursor },
+      ...MANAGER,
+    }, CONTEXT);
+
+    expect(next).toMatchObject({ statusCode: 200, body: '{"reports":[]}' });
+    expect(send.mock.calls[1]?.[0].input).toMatchObject({ ExclusiveStartKey: LastEvaluatedKey });
+
+    const other = await handler({
+      queryStringParameters: { status: "APPROVED", cursor },
+      ...MANAGER,
+    }, CONTEXT);
+    expect(other.statusCode).toBe(400);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   test("refuses an employee with 403", async () => {
     const result = await handler({
       queryStringParameters: { status: "PENDING" },
@@ -42,7 +72,10 @@ describe("list-reports handler", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  test.each([undefined, {}, { status: "NOPE" }])("rejects the query %o", async (queryStringParameters) => {
+  test.each([undefined, {}, { status: "NOPE" }, {
+    status: "PENDING",
+    cursor: "broken",
+  }])("rejects the query %o", async (queryStringParameters) => {
     expect((await handler({ queryStringParameters, ...MANAGER }, CONTEXT)).statusCode).toBe(400);
     expect(send).not.toHaveBeenCalled();
   });

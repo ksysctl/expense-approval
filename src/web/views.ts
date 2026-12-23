@@ -1,9 +1,12 @@
 import { EXPENSE_COLUMNS, ReportStatus, type Decision, type Expense, type User } from "../types";
-import type { ReportsClient, ReportSummary, ReportView } from "./api";
+import type { PendingPage, ReportsClient, ReportSummary, ReportView } from "./api";
 import { element, field, onSubmit } from "./dom";
 import { formatCents, formatTime, STATUS_TEXT } from "./format";
 
 const EXAMPLE_CSV = `${EXPENSE_COLUMNS.join()}\n2026-12-01,taxi,Airport,25.50\n2026-12-02,hotel,"Lima, 2 nights",310\n`;
+
+// In the address, tells a page of the approvals from a report, whose id is in the same place.
+export const NEXT_PAGE = "after";
 
 /**
  * A table that scrolls sideways on its own, so a narrow screen does not break the page.
@@ -184,19 +187,35 @@ const pendingRow = ({ id, title, employee, createdAt, totalCents = 0 }: ReportSu
 ];
 
 /**
- * The list of reports that wait for a manager.
+ * One page of the reports that wait for a manager, with links to the first and the next page. The
+ * browser's back button returns to the page before.
  *
- * @param {readonly ReportSummary[]} reports - The pending reports, which may be none.
+ * @param {PendingPage} page - The pending reports, which may be none, also on a later page.
+ * @param {boolean} isFirst - Whether the list starts here.
  * @returns {HTMLElement} The section for the page.
  */
-export const approvalsView = (reports: readonly ReportSummary[]): HTMLElement =>
+export const approvalsView = ({ reports, nextCursor }: PendingPage, isFirst: boolean): HTMLElement =>
   element(
     "section",
     {},
     element("h1", {}, "Reports waiting for a manager"),
     reports.length
       ? table(["Report", "Employee", "Sent", "Total"], reports.map(pendingRow))
-      : element("p", { className: "muted" }, "No reports are waiting. Reports over $500 appear here."),
+      : element(
+          "p",
+          { className: "muted" },
+          isFirst && nextCursor === undefined
+            ? "No reports are waiting. Reports over $500 appear here."
+            : "No reports on this page.",
+        ),
+    (!isFirst || nextCursor !== undefined) &&
+      element(
+        "p",
+        { className: "actions" },
+        !isFirst && element("a", { href: "#/approvals" }, "First page"),
+        nextCursor !== undefined &&
+          element("a", { href: `#/approvals/${NEXT_PAGE}/${nextCursor}` }, "Next page"),
+      ),
   );
 
 /**
