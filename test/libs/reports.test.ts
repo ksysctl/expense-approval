@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { InvalidReportError, parseNewReport, reportKey, toReportItem } from "../../src/libs";
+import { expenseKey, InvalidReportError, parseNewReport, reportKey, toReportItem } from "../../src/libs";
 import { ReportStatus, type Report } from "../../src/types";
 
 describe("reports", () => {
@@ -23,6 +23,14 @@ describe("reports", () => {
   describe("reportKey", () => {
     test("keys a report by its id", () => {
       expect(reportKey("42")).toEqual({ pk: "REPORT#42", sk: "META" });
+    });
+  });
+
+  describe("expenseKey", () => {
+    test("keeps the order of the file when sorted as text", () => {
+      const keys = [10, 9, 2].map((line) => expenseKey("42", line).sk);
+      expect(keys.toSorted()).toEqual(["EXPENSE#000002", "EXPENSE#000009", "EXPENSE#000010"]);
+      expect(expenseKey("42", 2).pk).toBe(reportKey("42").pk);
     });
   });
 

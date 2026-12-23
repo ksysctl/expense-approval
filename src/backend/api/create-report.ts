@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { InvalidReportError, parseNewReport, requireEnv, toReportItem, uploadKey } from "../../libs";
+import { createS3Client, InvalidReportError, parseNewReport, requireEnv, toReportItem, uploadKey } from "../../libs";
 import { HttpStatus, ReportStatus, type Report } from "../../types";
 
 // Read at startup, so a badly configured function fails before it accepts a request.
@@ -14,12 +14,7 @@ const UPLOADS_BUCKET = requireEnv("UPLOADS_BUCKET");
 const UPLOAD_URL_SECONDS = 15 * 60;
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
-const s3 = new S3Client({
-  // By default the SDK signs the checksum of an empty body into the URL, and S3 then rejects the CSV.
-  requestChecksumCalculation: "WHEN_REQUIRED",
-  // Only set on MiniStack, which does not recognise the bucket in "bucket.localhost".
-  forcePathStyle: Boolean(process.env.AWS_ENDPOINT_URL),
-});
+const s3 = createS3Client();
 
 const respond = (statusCode: HttpStatus, body: object): APIGatewayProxyStructuredResultV2 => ({
   statusCode,

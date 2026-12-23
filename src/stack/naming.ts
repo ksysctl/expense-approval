@@ -7,13 +7,14 @@ export type ResourceType =
   | "queue"
   | "role"
   | "stack"
-  | "table";
+  | "table"
+  | "workflow";
 
 /**
  * What starts a Lambda: an HTTP method for a REST endpoint, "queue" for a queue reader,
- * "trigger" for an event or a schedule.
+ * "step" for a workflow, "trigger" for an event or a schedule.
  */
-export type LambdaType = "get" | "post" | "queue" | "trigger";
+export type LambdaType = "get" | "post" | "queue" | "step" | "trigger";
 
 export interface ResourceId {
   readonly stage: string;

@@ -1,4 +1,11 @@
-import { REPORT_PK_PREFIX, REPORT_SORT_KEY, type NewReport, type Report, type ReportItem } from "../types";
+import {
+  EXPENSE_SK_PREFIX,
+  REPORT_PK_PREFIX,
+  REPORT_SORT_KEY,
+  type NewReport,
+  type Report,
+  type ReportItem,
+} from "../types";
 import { isRecord } from "./guards";
 
 export class InvalidReportError extends Error {
@@ -29,6 +36,14 @@ export const parseNewReport = (body: string | undefined): NewReport => {
 export const reportKey = (id: string): Pick<ReportItem, "pk" | "sk"> => ({
   pk: `${REPORT_PK_PREFIX}${id}`,
   sk: REPORT_SORT_KEY,
+});
+
+const LINE_DIGITS = 6;
+
+/** Padded, so DynamoDB returns the expenses in the order of the file. */
+export const expenseKey = (reportId: string, line: number): { readonly pk: string; readonly sk: string } => ({
+  pk: reportKey(reportId).pk,
+  sk: `${EXPENSE_SK_PREFIX}${String(line).padStart(LINE_DIGITS, "0")}`,
 });
 
 export const toReportItem = (report: Report): ReportItem => ({ ...reportKey(report.id), ...report });
