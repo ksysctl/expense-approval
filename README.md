@@ -42,6 +42,9 @@ the first time, it asks for a new password. "New report" has an example CSV to d
 `No such file or directory: 'node'`, run `aws-local stop` and `aws-local start` from a shell
 that has `node`.
 
+`e2e` adds temporary users, and deletes only those that it created. If it reports that a user may be
+left in the user pool, check who that user is before you delete it.
+
 To use the AWS account of your current credentials instead, which can cost money, set
 `TARGET=aws`: `TARGET=aws npm run deploy`. This has not been tested yet.
 
