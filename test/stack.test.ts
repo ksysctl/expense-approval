@@ -1,5 +1,5 @@
 import { App } from "aws-cdk-lib";
-import { Template } from "aws-cdk-lib/assertions";
+import { Match, Template } from "aws-cdk-lib/assertions";
 import { test } from "vitest";
 import { ExpenseApprovalStack } from "../lib/expense-approval-stack";
 
@@ -15,5 +15,15 @@ test("the table is keyed by pk and sk, and is deleted with the stack", () => {
         { AttributeName: "sk", KeyType: "RANGE" },
       ],
     },
+  });
+});
+
+test("the create function may only write items to the table", () => {
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Runtime: "nodejs24.x",
+    Environment: { Variables: { TABLE_NAME: Match.anyValue() } },
+  });
+  template.hasResourceProperties("AWS::IAM::Policy", {
+    PolicyDocument: { Statement: [Match.objectLike({ Action: "dynamodb:PutItem", Effect: "Allow" })] },
   });
 });

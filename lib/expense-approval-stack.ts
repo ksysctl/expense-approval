@@ -1,5 +1,7 @@
 import { CfnOutput, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
+import { Runtime } from "aws-cdk-lib/aws-lambda";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { Construct } from "constructs";
 
 export const STACK_NAME = "ExpenseApproval";
@@ -15,6 +17,16 @@ export class ExpenseApprovalStack extends Stack {
       // Practice data only: `npm run destroy` must leave nothing behind.
       removalPolicy: RemovalPolicy.DESTROY,
     });
+
+    const createReport = new NodejsFunction(this, "CreateReport", {
+      entry: "src/handlers/create-report.ts",
+      runtime: Runtime.NODEJS_24_X,
+      environment: { TABLE_NAME: table.tableName },
+      // MiniStack runs Lambdas as local processes, without the AWS SDK that the
+      // real runtime provides, so the SDK has to be in the bundle.
+      bundling: { externalModules: [] },
+    });
+    table.grant(createReport, "dynamodb:PutItem");
 
     new CfnOutput(this, "TableName", { value: table.tableName });
   }
