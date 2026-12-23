@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise"],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],
   // The built-in jsdoc rules cannot require a comment, so the original ESLint plugin does it.
   "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
   "categories": { "correctness": "error" },
@@ -18,6 +18,11 @@
 
     // Functions and control flow
     "eslint/func-style": ["error", "expression"],
+    // Named functions only: a callback gets its types from where it is used.
+    "typescript/explicit-function-return-type": [
+      "error",
+      { "allowExpressions": true, "allowTypedFunctionExpressions": true }
+    ],
     "eslint/no-param-reassign": "error",
     "eslint/no-nested-ternary": "error",
     "eslint/eqeqeq": "error",
@@ -32,6 +37,13 @@
 
     // Modules
     "import/no-default-export": "error",
+
+    // Tests
+    "vitest/require-top-level-describe": "error",
+    // The stack tests assert with CDK's Template, which this rule does not recognise.
+    "vitest/expect-expect": "off",
+    // The types of a mock come from its implementation, or from where it is used.
+    "vitest/require-mock-type-parameters": "off",
 
     // Comments
     "jsdoc-js/require-jsdoc": [
