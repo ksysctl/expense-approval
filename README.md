@@ -99,3 +99,4 @@ npm run typecheck
 - `lib/`: the CDK stack
 - `src/`: Lambda code
 - `scripts/`: deploy, destroy and end-to-end check
+- `AGENTS.md`: conventions for this repo; `CLAUDE.md` loads it into Claude Code

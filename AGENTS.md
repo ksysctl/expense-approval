@@ -1,0 +1,119 @@
+# AGENTS.md
+
+Rules for coding agents in this repo. `README.md` explains how to use the app; the build order
+is in `PLAN.md` of the [aws-local](https://github.com/ksysctl/aws-local) repo.
+
+**Tradeoff:** these rules favour caution over speed. For trivial tasks, use judgment.
+
+## 1. Think before coding
+
+- State your assumptions. If a request has several meanings, show them instead of picking one
+  silently.
+- If a simpler approach exists, say so.
+- Ask before anything hard to undo: deleting data, replacing a table, deploying to real AWS.
+
+## 2. Keep it simple
+
+- Write the minimum code that solves the problem. No unrequested features or options.
+- No abstraction for code used once. No handling for errors that cannot happen.
+- Add a resource, permission or dependency in the step that needs it, not earlier.
+
+## 3. Make surgical changes
+
+- Every changed line should trace to the request. Match the existing style.
+- Remove what your change made unused. Mention other dead code, but leave it.
+
+## 4. Work toward a check
+
+- Turn the task into something you can verify, then loop until it passes. For a bug, write a
+  failing test first.
+- Report what you ran and what you did not. "Works on MiniStack" is not "works on AWS".
+
+## 5. How we work
+
+- Build one plan step at a time, then stop for review. Give a short summary: what was done, how
+  to test it, and what comes next.
+- Commit directly to `master`, one commit per AWS service: `DynamoDB: add the reports table`.
+  Every commit must pass the typecheck and tests on its own. Push only when asked.
+- A change includes its tests and its documentation: `README.md`, and `PLAN.md` when a step is
+  done or a decision changes.
+
+Before each commit:
+
+```bash
+npm run typecheck
+npm test
+```
+
+Before calling a step done, check it deployed. Use your own stage, so `dev` is left alone:
+
+```bash
+STAGE=agent npm run deploy
+STAGE=agent npm run e2e
+STAGE=agent npm run destroy
+```
+
+Extend `scripts/e2e.ts` whenever a step adds behaviour. `aws-local stop` and `aws-local reset`
+affect every project on the machine: ask first.
+
+## 6. Names
+
+Every name is `<prefix>-<stage>-<name>-<type>`, built by `resourceName` in `lib/naming.ts`.
+Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
+
+| Resource                  | Type            | Example                         |
+|---------------------------|-----------------|---------------------------------|
+| REST endpoint Lambda      | its HTTP method | `ea-dev-create-report-post`     |
+| Lambda that reads a queue | `queue`         | `ea-dev-<name>-queue`           |
+| Event or scheduled Lambda | `trigger`       | `ea-dev-<name>-trigger`         |
+| Anything else             | what it is      | `ea-dev-reports-table`          |
+| CloudFormation stack      | `stack`         | `ea-dev-expense-approval-stack` |
+
+- A new kind of resource needs a new entry in `ResourceType`.
+- CloudFormation cannot replace a resource that keeps its fixed name. Say so before changing
+  something that forces a replacement, such as table keys.
+
+## 7. AWS
+
+**Infrastructure**
+- Everything is defined in CDK. Never create or change a resource in a console or with a
+  one-off CLI command.
+- The same code runs on MiniStack and on AWS; only `TARGET` and the credentials change. Keep
+  local workarounds in `scripts/`, or explain them in a comment.
+- Never hardcode an account ID, region, ARN or endpoint. Pass names to Lambdas through
+  environment variables.
+- `RemovalPolicy.DESTROY` is for practice data only. Revisit it before storing real data.
+
+**Security**
+- Grant each Lambda its own role and only the actions it uses: `table.grant(fn,
+  "dynamodb:PutItem")`, not `grantReadWriteData`. Avoid `*` in actions and resources.
+- MiniStack may not show IAM mistakes. Assert permissions in `test/stack.test.ts`.
+- Never commit secrets, and never log them, tokens or presigned URLs.
+- Buckets block public access. Clients upload through short-lived presigned URLs.
+- The API has no authentication yet. Say so whenever a deploy to real AWS comes up.
+
+**Lambda**
+- One handler per file in `src/handlers/`. Keep parsing and rules in plain functions in `src/`.
+- Create SDK clients outside the handler, so warm starts reuse them.
+- Bad input returns a 400 with a clear message. Rethrow anything unexpected, so it is logged
+  and retried or returned as a 500.
+- Bundle with esbuild, including the AWS SDK: MiniStack does not provide it. No Docker.
+
+**Queues and workflows**
+- Messages can arrive twice or out of order. Make consumers idempotent, with conditional writes.
+- Every queue has a dead-letter queue. Consumers report partial batch failures.
+- The queue's visibility timeout is at least six times its consumer's timeout.
+- Workflow steps that call a service have Retry and Catch. Waiting for a person has a timeout.
+
+**DynamoDB**
+- One table. Items of a report share `pk` (`REPORT#<id>`), and `sk` tells them apart.
+- Start from the access pattern. Use a query or an index, never a scan, in request paths.
+
+## 8. TypeScript
+
+- No `any`. Validate external input once, where it enters. Explain every `as` cast.
+- Explicit return types on exported functions, `readonly` by default, `async`/`await` only.
+- Derive types from one source instead of repeating values. Use lookup tables, not `switch`.
+- Every regex has a comment with a match, a non-match and a tester link.
+- Comments give the reason, not what the code already says.
+- Use `test.each` for cases that differ only in their data.
