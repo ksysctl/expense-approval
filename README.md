@@ -42,7 +42,7 @@ A stage is 1 to 10 lowercase letters or digits, starting with a letter.
 
 ## Names
 
-Every name is `<prefix>-<stage>-<name>-<type>`, built by `resourceName` in `lib/naming.ts`.
+Every name is `<prefix>-<stage>-<name>-<type>`, built by `resourceName` in `src/stack/naming.ts`.
 The prefix is `ea`.
 
 For Lambdas, the type says what starts them:
@@ -96,7 +96,7 @@ npm test            # handler and stack tests; no AWS needed
 npm run typecheck
 ```
 
-- `lib/`: the CDK stack
-- `src/`: Lambda code
+- `src/stack/`: the CDK app, stack and names
+- `src/`, other folders: Lambda code
 - `scripts/`: deploy, destroy and end-to-end check
 - `AGENTS.md`: conventions for this repo; `CLAUDE.md` loads it into Claude Code

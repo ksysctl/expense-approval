@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { currentStage, resourceName, stackName } from "../lib/naming";
+import { currentStage, resourceName, stackName } from "../../src/stack/naming";
 
 afterEach(() => {
   vi.unstubAllEnvs();

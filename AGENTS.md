@@ -58,7 +58,7 @@ affect every project on the machine: ask first.
 
 ## 6. Names
 
-Every name is `<prefix>-<stage>-<name>-<type>`, built by `resourceName` in `lib/naming.ts`.
+Every name is `<prefix>-<stage>-<name>-<type>`, built by `resourceName` in `src/stack/naming.ts`.
 Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 
 | Resource                  | Type            | Example                         |
@@ -87,7 +87,7 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 **Security**
 - Grant each Lambda its own role and only the actions it uses: `table.grant(fn,
   "dynamodb:PutItem")`, not `grantReadWriteData`. Avoid `*` in actions and resources.
-- MiniStack may not show IAM mistakes. Assert permissions in `test/stack.test.ts`.
+- MiniStack may not show IAM mistakes. Assert permissions in `test/stack/`.
 - Never commit secrets, and never log them, tokens or presigned URLs.
 - Buckets block public access. Clients upload through short-lived presigned URLs.
 - The API has no authentication yet. Say so whenever a deploy to real AWS comes up.

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { currentStage, stackName } from "../lib/naming";
+import { currentStage, stackName } from "../src/stack/naming";
 
 type OutputName = "TableName" | "ApiId" | "ApiUrl";
 
