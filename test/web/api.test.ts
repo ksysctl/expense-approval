@@ -4,7 +4,11 @@ import { createReportsClient } from "../../src/web/api";
 
 const fetchMock = vi.spyOn(globalThis, "fetch");
 const onRefusedToken = vi.fn();
-const client = createReportsClient({ apiUrl: "https://api", readToken: () => "token", onRefusedToken });
+const client = createReportsClient({
+  apiUrl: "https://api",
+  readToken: () => "token",
+  onRefusedToken,
+});
 
 const SUMMARY = {
   id: "42",
@@ -15,7 +19,12 @@ const SUMMARY = {
   totalCents: 90_000,
 };
 const VIEW = { ...SUMMARY, expenses: [], history: [] };
-const EXPENSE = { date: "2026-12-01", category: "taxi", description: "Airport", amountCents: 90_000 };
+const EXPENSE = {
+  date: "2026-12-01",
+  category: "taxi",
+  description: "Airport",
+  amountCents: 90_000,
+};
 const DECISION = { status: "APPROVED", by: "luis", at: "2026-12-23T10:00:00.000Z" };
 
 /**
@@ -56,7 +65,11 @@ describe("reports client", () => {
   });
 
   test("view returns the expenses and the history", async () => {
-    const view = { ...VIEW, expenses: [{ ...EXPENSE, line: 2 }], history: [DECISION, { ...DECISION, comment: "ok" }] };
+    const view = {
+      ...VIEW,
+      expenses: [{ ...EXPENSE, line: 2 }],
+      history: [DECISION, { ...DECISION, comment: "ok" }],
+    };
     answer(view);
     expect(await client.view("42")).toEqual(view);
   });
@@ -102,7 +115,10 @@ describe("reports client", () => {
     { name: "a broken expense", body: { ...VIEW, expenses: [{}] } },
     { name: "an expense without its line", body: { ...VIEW, expenses: [EXPENSE] } },
     { name: "an unknown decision", body: { ...VIEW, history: [{ ...DECISION, status: "NEW" }] } },
-    { name: "a decision that is not final", body: { ...VIEW, history: [{ ...DECISION, status: "PENDING" }] } },
+    {
+      name: "a decision that is not final",
+      body: { ...VIEW, history: [{ ...DECISION, status: "PENDING" }] },
+    },
     { name: "a broken comment", body: { ...VIEW, history: [{ ...DECISION, comment: 5 }] } },
   ])("refuses an answer with $name", async ({ body }) => {
     answer(body);

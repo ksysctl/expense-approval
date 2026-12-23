@@ -5,7 +5,8 @@
   // Oxlint has no built-in rule for blank lines between statements either.
   "jsPlugins": [
     { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
-    { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" }
+    { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" },
+    { "name": "local", "specifier": "./lint/expand-long-objects.ts" }
   ],
   "categories": { "correctness": "error" },
   "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
@@ -41,6 +42,8 @@
       { "blankLine": "always", "prev": "*", "next": "return" },
       { "blankLine": "any", "prev": "if", "next": "if" }
     ],
+    // Our own rule: the existing ones count properties, but do not look at the line's length.
+    "local/expand-long-objects": "error",
 
     // Promises
     "typescript/no-floating-promises": "error",

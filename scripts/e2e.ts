@@ -270,12 +270,28 @@ const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUse
   const decision = { decision: ReportStatus.Approved };
   const nobody: TestUser = { ...employee, token: "not-a-token" };
   const checks = [
-    { name: "no valid sign-in", response: get(nobody, `/reports/${id}`), status: HttpStatus.Unauthorized },
-    { name: "no header at all", response: fetch(`${apiUrl()}/reports/${id}`), status: HttpStatus.Unauthorized },
+    {
+      name: "no valid sign-in",
+      response: get(nobody, `/reports/${id}`),
+      status: HttpStatus.Unauthorized,
+    },
+    {
+      name: "no header at all",
+      response: fetch(`${apiUrl()}/reports/${id}`),
+      status: HttpStatus.Unauthorized,
+    },
     { name: "their own report", response: get(employee, `/reports/${id}`), status: HttpStatus.Ok },
-    { name: "another person's report", response: get(other, `/reports/${id}`), status: HttpStatus.NotFound },
+    {
+      name: "another person's report",
+      response: get(other, `/reports/${id}`),
+      status: HttpStatus.NotFound,
+    },
     { name: "a manager views it", response: get(manager, `/reports/${id}`), status: HttpStatus.Ok },
-    { name: "an employee lists", response: get(employee, "/reports?status=PENDING"), status: HttpStatus.Forbidden },
+    {
+      name: "an employee lists",
+      response: get(employee, "/reports?status=PENDING"),
+      status: HttpStatus.Forbidden,
+    },
     {
       name: "an employee decides",
       response: post(employee, `/reports/${id}/decision`, decision),

@@ -37,11 +37,18 @@ export const handler = async ({ reportId, status, summary }: SaveResultInput): P
             UpdateExpression: "SET #status = :status, #detail = :detail",
             ConditionExpression: "#status = :uploaded",
             ExpressionAttributeNames: { "#status": "status", "#detail": detail.name },
-            ExpressionAttributeValues: { ":status": status, ":detail": detail.value, ":uploaded": ReportStatus.Uploaded },
+            ExpressionAttributeValues: {
+              ":status": status,
+              ":detail": detail.value,
+              ":uploaded": ReportStatus.Uploaded,
+            },
           },
         },
         ...expenses.map((expense) => ({
-          Put: { TableName: TABLE_NAME, Item: { ...expenseKey(reportId, expense.line), ...expense } },
+          Put: {
+            TableName: TABLE_NAME,
+            Item: { ...expenseKey(reportId, expense.line), ...expense },
+          },
         })),
       ],
     }),

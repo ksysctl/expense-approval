@@ -45,10 +45,18 @@ export const handler = async ({ reportId, decision }: SaveDecisionInput): Promis
             UpdateExpression: "SET #status = :status",
             ConditionExpression: "#status = :pending",
             ExpressionAttributeNames: { "#status": "status" },
-            ExpressionAttributeValues: { ":status": decision.status, ":pending": ReportStatus.Pending },
+            ExpressionAttributeValues: {
+              ":status": decision.status,
+              ":pending": ReportStatus.Pending,
+            },
           },
         },
-        { Put: { TableName: TABLE_NAME, Item: { ...historyKey(reportId, decision.at), ...decision } } },
+        {
+          Put: {
+            TableName: TABLE_NAME,
+            Item: { ...historyKey(reportId, decision.at), ...decision },
+          },
+        },
         { Delete: { TableName: TABLE_NAME, Key: approvalKey(reportId) } },
       ],
     }),

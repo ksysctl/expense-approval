@@ -10,7 +10,12 @@ import type { SignedInEvent } from "../../../src/libs";
 export const signedInAs = (username: string, ...groups: readonly string[]): SignedInEvent => ({
   requestContext: {
     authorizer: {
-      jwt: { claims: { username, ...(groups.length ? { "cognito:groups": `[${groups.join(" ")}]` } : {}) } },
+      jwt: {
+        claims: {
+          username,
+          ...(groups.length ? { "cognito:groups": `[${groups.join(" ")}]` } : {}),
+        },
+      },
     },
   },
 });

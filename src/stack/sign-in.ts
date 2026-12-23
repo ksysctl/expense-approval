@@ -48,7 +48,10 @@ export const createSignIn = (scope: Construct, { stage, pageOrigin, localEndpoin
     removalPolicy: RemovalPolicy.DESTROY,
   });
 
-  new CfnUserPoolGroup(scope, "ManagersGroup", { userPoolId: pool.userPoolId, groupName: MANAGERS_GROUP });
+  new CfnUserPoolGroup(scope, "ManagersGroup", {
+    userPoolId: pool.userPoolId,
+    groupName: MANAGERS_GROUP,
+  });
 
   const pageUrls = [`${pageOrigin}/`];
   const client = pool.addClient("PageClient", {
@@ -69,7 +72,9 @@ export const createSignIn = (scope: Construct, { stage, pageOrigin, localEndpoin
 
   // Domains are shared by all accounts in a region, so the account ID keeps this one unique.
   const domain = pool.addDomain("LoginDomain", {
-    cognitoDomain: { domainPrefix: resourceName({ stage, name: Stack.of(scope).account, type: "login" }) },
+    cognitoDomain: {
+      domainPrefix: resourceName({ stage, name: Stack.of(scope).account, type: "login" }),
+    },
   });
 
   return { pool, client, loginUrl: localEndpoint ?? domain.baseUrl() };

@@ -97,10 +97,20 @@ export const createReportsApi = (scope: Construct, props: ReportsApiProps): Http
     new PolicyStatement({ actions: ["s3:PutObject"], resources: [uploads.arnForObjects("*")] }),
   );
 
-  const listReports = addEndpoint({ id: "ListReports", name: "list-reports", type: "get", path: "/reports" });
+  const listReports = addEndpoint({
+    id: "ListReports",
+    name: "list-reports",
+    type: "get",
+    path: "/reports",
+  });
   table.grant(listReports, "dynamodb:Query");
 
-  const viewReport = addEndpoint({ id: "ViewReport", name: "view-report", type: "get", path: "/reports/{id}" });
+  const viewReport = addEndpoint({
+    id: "ViewReport",
+    name: "view-report",
+    type: "get",
+    path: "/reports/{id}",
+  });
   table.grant(viewReport, "dynamodb:Query");
 
   const decideReport = addEndpoint({

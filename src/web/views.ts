@@ -136,7 +136,12 @@ export const menuItems = ({ name, isManager }: User, signOut: () => void): reado
  */
 export const newReportView = (client: ReportsClient, openReport: (id: string) => void): HTMLElement => {
   const title = element("input", { name: "title", required: true });
-  const csv = element("input", { name: "csv", type: "file", accept: ".csv,text/csv", required: true });
+  const csv = element("input", {
+    name: "csv",
+    type: "file",
+    accept: ".csv,text/csv",
+    required: true,
+  });
   const message = element("p", { className: "error", role: "alert" });
   const form = element(
     "form",

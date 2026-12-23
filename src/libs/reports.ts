@@ -60,7 +60,10 @@ export const expenseKey = (reportId: string, line: number): ItemKey => ({
  * @param {string} reportId - The report's id.
  * @returns {ItemKey} The key.
  */
-export const approvalKey = (reportId: string): ItemKey => ({ pk: reportKey(reportId).pk, sk: APPROVAL_SORT_KEY });
+export const approvalKey = (reportId: string): ItemKey => ({
+  pk: reportKey(reportId).pk,
+  sk: APPROVAL_SORT_KEY,
+});
 
 /**
  * The key of a history entry. The time in it keeps the history in order.
@@ -80,7 +83,10 @@ export const historyKey = (reportId: string, at: string): ItemKey => ({
  * @param {Report} report - The report to save.
  * @returns {ReportItem} The item for the table.
  */
-export const toReportItem = (report: Report): ReportItem => ({ ...reportKey(report.id), ...report });
+export const toReportItem = (report: Report): ReportItem => ({
+  ...reportKey(report.id),
+  ...report,
+});
 
 /**
  * Removes the table keys, which callers of the API have no use for.

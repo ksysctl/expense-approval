@@ -16,7 +16,10 @@ const emptyBucket = async (Bucket: string): Promise<void> => {
     if (!Contents.length) continue;
 
     const Objects = Contents.map(({ Key }) => ({ Key }));
-    const { Errors = [] } = await s3.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects } }));
+    const { Errors = [] } = await s3.send(new DeleteObjectsCommand({
+      Bucket,
+      Delete: { Objects },
+    }));
     if (Errors.length) throw new Error(`could not delete ${Errors.length} objects from ${Bucket}`);
   }
 };

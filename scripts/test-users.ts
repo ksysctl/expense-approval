@@ -30,10 +30,23 @@ const ClientId = readOutput(StackOutput.ClientId);
 const createUser = async ({ name: Username, isManager }: User): Promise<TestUser> => {
   // The ending has one of each kind of character that Cognito asks for.
   const Password = `${randomBytes(12).toString("base64url")}aA1!`;
-  await cognito.send(new AdminCreateUserCommand({ UserPoolId, Username, MessageAction: "SUPPRESS" }));
-  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId, Username, Password, Permanent: true }));
+  await cognito.send(new AdminCreateUserCommand({
+    UserPoolId,
+    Username,
+    MessageAction: "SUPPRESS",
+  }));
+  await cognito.send(new AdminSetUserPasswordCommand({
+    UserPoolId,
+    Username,
+    Password,
+    Permanent: true,
+  }));
   if (isManager) {
-    await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId, Username, GroupName: MANAGERS_GROUP }));
+    await cognito.send(new AdminAddUserToGroupCommand({
+      UserPoolId,
+      Username,
+      GroupName: MANAGERS_GROUP,
+    }));
   }
 
   const { AuthenticationResult } = await cognito.send(
@@ -65,7 +78,10 @@ export const withTestUsers = async (
   } finally {
     // Settled, so one user that was never created does not keep the others from being deleted.
     await Promise.allSettled(
-      users.map(({ name: Username }) => cognito.send(new AdminDeleteUserCommand({ UserPoolId, Username }))),
+      users.map(({ name: Username }) => cognito.send(new AdminDeleteUserCommand({
+        UserPoolId,
+        Username,
+      }))),
     );
   }
 };

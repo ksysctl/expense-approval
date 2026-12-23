@@ -19,5 +19,8 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient());
  * @param {RequestApprovalInput} input - The report's id, and the token that resumes the workflow.
  */
 export const handler = async ({ reportId, taskToken }: RequestApprovalInput): Promise<void> => {
-  await client.send(new PutCommand({ TableName: TABLE_NAME, Item: { ...approvalKey(reportId), taskToken } }));
+  await client.send(new PutCommand({
+    TableName: TABLE_NAME,
+    Item: { ...approvalKey(reportId), taskToken },
+  }));
 };

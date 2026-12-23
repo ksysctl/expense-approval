@@ -4,8 +4,20 @@ import type { Expense, ExpenseRow } from "../../src/types";
 
 const HEADER = "date,category,description,amount";
 const LINE = "2026-12-01,taxi,Airport,25.50";
-const row: ExpenseRow = { line: 2, date: "2026-12-01", category: "taxi", description: "Airport", amount: "25.50" };
-const expense: Expense = { line: 2, date: "2026-12-01", category: "taxi", description: "Airport", amountCents: 2550 };
+const row: ExpenseRow = {
+  line: 2,
+  date: "2026-12-01",
+  category: "taxi",
+  description: "Airport",
+  amount: "25.50",
+};
+const expense: Expense = {
+  line: 2,
+  date: "2026-12-01",
+  category: "taxi",
+  description: "Airport",
+  amountCents: 2550,
+};
 
 describe("expenses", () => {
   describe("parseExpenseCsv", () => {
@@ -17,7 +29,11 @@ describe("expenses", () => {
         csv: `${HEADER}\n2026-12-01,taxi,"Airport, Lima",25.50`,
         rows: [{ ...row, description: "Airport, Lima" }],
       },
-      { name: "line numbers after an empty line", csv: `${HEADER}\n\n${LINE}`, rows: [{ ...row, line: 3 }] },
+      {
+        name: "line numbers after an empty line",
+        csv: `${HEADER}\n\n${LINE}`,
+        rows: [{ ...row, line: 3 }],
+      },
     ])("reads $name", ({ csv, rows }) => {
       expect(parseExpenseCsv(csv)).toEqual({ kind: "valid", rows });
     });
@@ -27,14 +43,21 @@ describe("expenses", () => {
       { name: "another header", csv: `date,amount\n${LINE}`, error: "Invalid Record Length" },
       { name: "a missing header", csv: LINE, error: `the first line must be "${HEADER}"` },
       { name: "a file with only the header", csv: HEADER, error: "the file has no expenses" },
-      { name: "a line with a missing column", csv: `${HEADER}\n2026-12-01,taxi,25.50`, error: "on line 2" },
+      {
+        name: "a line with a missing column",
+        csv: `${HEADER}\n2026-12-01,taxi,25.50`,
+        error: "on line 2",
+      },
       {
         name: "too many expenses",
         csv: [HEADER, ...Array.from({ length: MAX_EXPENSES + 1 }, () => LINE)].join("\n"),
         error: "the file has 100 expenses, and the limit is 99",
       },
     ])("rejects $name", ({ csv, error }) => {
-      expect(parseExpenseCsv(csv)).toEqual({ kind: "invalid", errors: [expect.stringContaining(error)] });
+      expect(parseExpenseCsv(csv)).toEqual({
+        kind: "invalid",
+        errors: [expect.stringContaining(error)],
+      });
     });
   });
 
@@ -46,7 +69,10 @@ describe("expenses", () => {
       // 1.15 * 100 is 114.99999999999999 in floating point.
       { amount: "1.15", amountCents: 115 },
     ])("reads $amount as $amountCents cents", ({ amount, amountCents }) => {
-      expect(checkExpense({ ...row, amount })).toEqual({ kind: "valid", expense: { ...expense, amountCents } });
+      expect(checkExpense({ ...row, amount })).toEqual({
+        kind: "valid",
+        expense: { ...expense, amountCents },
+      });
     });
 
     test.each([
@@ -69,7 +95,10 @@ describe("expenses", () => {
 
   describe("summarizeChecks", () => {
     test("adds up valid expenses", () => {
-      const checks = [{ kind: "valid", expense }, { kind: "valid", expense: { ...expense, line: 3 } }] as const;
+      const checks = [
+        { kind: "valid", expense },
+        { kind: "valid", expense: { ...expense, line: 3 } },
+      ] as const;
       expect(summarizeChecks(checks)).toEqual({
         kind: "valid",
         expenses: [expense, { ...expense, line: 3 }],

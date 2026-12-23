@@ -11,7 +11,12 @@ vi.hoisted(() => {
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
 
 const REPORT_ID = "9b2f7c1e-0d0a-4c57-9d0e-6a3f0f3c1a11";
-const decision: Decision = { status: ReportStatus.Rejected, by: "luis", at: "2026-12-23T10:00:00.000Z", comment: "no" };
+const decision: Decision = {
+  status: ReportStatus.Rejected,
+  by: "luis",
+  at: "2026-12-23T10:00:00.000Z",
+  comment: "no",
+};
 
 describe("save-decision handler", () => {
   beforeEach(() => {

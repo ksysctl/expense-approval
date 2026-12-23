@@ -25,7 +25,10 @@ describe("view-report handler", () => {
     send.mockImplementation(async () => ({ Items: [REPORT] }));
     const result = await handler({ ...EVENT, ...user });
 
-    expect(result).toMatchObject({ statusCode: 200, body: '{"id":"42","employee":"ana","expenses":[],"history":[]}' });
+    expect(result).toMatchObject({
+      statusCode: 200,
+      body: '{"id":"42","employee":"ana","expenses":[],"history":[]}',
+    });
     expect(send.mock.calls[0]?.[0].input).toMatchObject({ ExpressionAttributeValues: { ":pk": "REPORT#42" } });
   });
 

@@ -64,7 +64,11 @@ describe("session", () => {
   describe("finishSignIn", () => {
     test("signs in with PKCE, and returns to where the person was", async () => {
       const query = await beginSignIn();
-      const token = tokenWith({ username: "josé", exp: IN_AN_HOUR, "cognito:groups": ["managers"] });
+      const token = tokenWith({
+        username: "josé",
+        exp: IN_AN_HOUR,
+        "cognito:groups": ["managers"],
+      });
       answer({ access_token: token });
       const returned = new URLSearchParams({ code: "code", state: query.get("state") ?? "" });
 
@@ -92,7 +96,10 @@ describe("session", () => {
     test("fails when Cognito refuses the code", async () => {
       const state = (await beginSignIn()).get("state") ?? "";
       answer({ error: "invalid_grant" }, 400);
-      await expect(finishSignIn(CONFIG, new URLSearchParams({ code: "code", state }))).rejects.toThrow("did not finish");
+      await expect(finishSignIn(CONFIG, new URLSearchParams({
+        code: "code",
+        state,
+      }))).rejects.toThrow("did not finish");
     });
   });
 

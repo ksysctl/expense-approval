@@ -18,9 +18,15 @@ describe("parse-report handler", () => {
   });
 
   test("reads the CSV of the report", async () => {
-    send.mockImplementation(async () => ({ ContentLength: CSV.length, Body: { transformToString } }));
+    send.mockImplementation(async () => ({
+      ContentLength: CSV.length,
+      Body: { transformToString },
+    }));
 
-    expect(await handler({ reportId: "42" })).toMatchObject({ kind: "valid", rows: [{ line: 2, amount: "25.50" }] });
+    expect(await handler({ reportId: "42" })).toMatchObject({
+      kind: "valid",
+      rows: [{ line: 2, amount: "25.50" }],
+    });
     expect(send.mock.calls[0]?.[0].input).toEqual({ Bucket: "uploads", Key: "42.csv" });
   });
 

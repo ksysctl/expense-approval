@@ -135,5 +135,9 @@ export const summarizeChecks = (checks: readonly ExpenseCheck[]): ReviewSummary 
 
   const expenses = checks.flatMap((check) => (check.kind === "valid" ? [check.expense] : []));
 
-  return { kind: "valid", expenses, totalCents: expenses.reduce((total, { amountCents }) => total + amountCents, 0) };
+  return {
+    kind: "valid",
+    expenses,
+    totalCents: expenses.reduce((total, { amountCents }) => total + amountCents, 0),
+  };
 };

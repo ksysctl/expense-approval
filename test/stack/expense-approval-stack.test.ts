@@ -103,7 +103,9 @@ describe("ExpenseApprovalStack", () => {
       template.hasResourceProperties("AWS::Lambda::Function", {
         FunctionName: "ea-test-create-report-post",
         Runtime: "nodejs24.x",
-        Environment: { Variables: { TABLE_NAME: Match.anyValue(), UPLOADS_BUCKET: Match.anyValue() } },
+        Environment: {
+          Variables: { TABLE_NAME: Match.anyValue(), UPLOADS_BUCKET: Match.anyValue() },
+        },
       });
       template.hasResourceProperties("AWS::IAM::Policy", {
         PolicyDocument: {
@@ -189,7 +191,10 @@ describe("ExpenseApprovalStack", () => {
         Bucket: { Ref: Match.stringLikeRegexp("WebBucket") },
         PolicyDocument: {
           Statement: [
-            Match.objectLike({ Effect: "Deny", Condition: { Bool: { "aws:SecureTransport": "false" } } }),
+            Match.objectLike({
+              Effect: "Deny",
+              Condition: { Bool: { "aws:SecureTransport": "false" } },
+            }),
             Match.objectLike({
               Effect: "Allow",
               Action: "s3:GetObject",
@@ -202,7 +207,10 @@ describe("ExpenseApprovalStack", () => {
 
     test("gets a .localhost address on MiniStack", () => {
       const local = Template.fromStack(
-        new ExpenseApprovalStack(new App(), "Local", { stage: "test", localEndpoint: "http://127.0.0.1:4566" }),
+        new ExpenseApprovalStack(new App(), "Local", {
+          stage: "test",
+          localEndpoint: "http://127.0.0.1:4566",
+        }),
       );
       local.hasResourceProperties("AWS::CloudFront::Distribution", {
         DistributionConfig: { Aliases: ["ea-test-expenses-web.localhost"] },
@@ -212,7 +220,9 @@ describe("ExpenseApprovalStack", () => {
 
     test("is the only site that may upload CSVs", () => {
       template.hasResourceProperties("AWS::S3::Bucket", {
-        CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })] },
+        CorsConfiguration: {
+          CorsRules: [Match.objectLike({ AllowedMethods: ["PUT"], AllowedOrigins: [PAGE_ORIGIN] })],
+        },
       });
     });
 
@@ -282,7 +292,11 @@ describe("ExpenseApprovalStack", () => {
 
     test.each(steps)("marks the report as failed if %s fails", (_name, state) => {
       expect(state).toMatchObject({
-        Catch: expect.arrayContaining([{ ErrorEquals: ["States.ALL"], ResultPath: "$.error", Next: "MarkFailed" }]),
+        Catch: expect.arrayContaining([{
+          ErrorEquals: ["States.ALL"],
+          ResultPath: "$.error",
+          Next: "MarkFailed",
+        }]),
       });
     });
   });

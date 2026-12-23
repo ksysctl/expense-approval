@@ -19,7 +19,10 @@ describe("users", () => {
       { groups: "[managers-in-training]", isManager: false },
       { groups: "managers", isManager: false },
     ])("reads the groups $groups", ({ groups, isManager }) => {
-      expect(readClaims({ username: "ana", "cognito:groups": groups })).toEqual({ name: "ana", isManager });
+      expect(readClaims({
+        username: "ana",
+        "cognito:groups": groups,
+      })).toEqual({ name: "ana", isManager });
     });
 
     test("fails without a username, so a wrong setup never lets somebody in", () => {
@@ -29,7 +32,10 @@ describe("users", () => {
 
   describe("requireManager", () => {
     test("refuses only employees", () => {
-      expect(() => requireManager({ name: "ana", isManager: false })).toThrow("only managers can do this");
+      expect(() => requireManager({
+        name: "ana",
+        isManager: false,
+      })).toThrow("only managers can do this");
       expect(() => requireManager({ name: "luis", isManager: true })).not.toThrow();
     });
   });

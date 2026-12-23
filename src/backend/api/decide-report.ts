@@ -40,7 +40,11 @@ const workflows = new SFNClient();
  * @returns {Promise<JsonObject | undefined>} The item, or `undefined` if there is none.
  */
 const readItem = async (Key: ItemKey): Promise<JsonObject | undefined> => {
-  const { Item } = await client.send(new GetCommand({ TableName: TABLE_NAME, Key, ConsistentRead: true }));
+  const { Item } = await client.send(new GetCommand({
+    TableName: TABLE_NAME,
+    Key,
+    ConsistentRead: true,
+  }));
 
   return Item;
 };
@@ -63,7 +67,10 @@ const notWaiting = (cause?: unknown): RequestError =>
  */
 const resumeWorkflow = async (taskToken: string, decision: Decision): Promise<void> => {
   try {
-    await workflows.send(new SendTaskSuccessCommand({ taskToken, output: JSON.stringify(decision) }));
+    await workflows.send(new SendTaskSuccessCommand({
+      taskToken,
+      output: JSON.stringify(decision),
+    }));
   } catch (err) {
     throw TASK_CLOSED_ERRORS.some((closed) => err instanceof closed) ? notWaiting(err) : err;
   }
@@ -86,7 +93,10 @@ export const handler = ({
     const user = readUser(event);
     requireManager(user);
     const id = pathParameters?.id ?? "";
-    const decision = parseDecision(readJsonBody(event), { by: user.name, at: new Date().toISOString() });
+    const decision = parseDecision(readJsonBody(event), {
+      by: user.name,
+      at: new Date().toISOString(),
+    });
     const [report, approval] = await Promise.all([readItem(reportKey(id)), readItem(approvalKey(id))]);
     if (!report) throw new RequestError(HttpStatus.NotFound, "there is no such report");
     if (report.employee === user.name) {

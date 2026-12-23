@@ -17,5 +17,7 @@ export const parseDecision = (body: JsonObject, { by, at }: Pick<Decision, "by" 
 
   const decision = { status, by, at };
 
-  return body.comment === undefined ? decision : { ...decision, comment: requireText(body, "comment") };
+  return body.comment === undefined
+    ? decision
+    : { ...decision, comment: requireText(body, "comment") };
 };

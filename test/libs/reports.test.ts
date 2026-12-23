@@ -14,7 +14,11 @@ import { HttpStatus, ReportStatus, type Report } from "../../src/types";
 describe("reports", () => {
   describe("parseNewReport", () => {
     test("trims the text and drops unknown fields", () => {
-      expect(parseNewReport({ employee: "eva", title: " Trip ", status: "APPROVED" }, "ana")).toEqual({
+      expect(parseNewReport({
+        employee: "eva",
+        title: " Trip ",
+        status: "APPROVED",
+      }, "ana")).toEqual({
         employee: "ana",
         title: "Trip",
       });

@@ -7,7 +7,11 @@ import { handler } from "../../../src/backend/queue/start-review";
 
 // The handler reads its environment on import, so this has to run first.
 vi.hoisted(() => {
-  Object.assign(process.env, { TABLE_NAME: "reports", WORKFLOW_ARN: "workflow-arn", AWS_REGION: "us-east-1" });
+  Object.assign(process.env, {
+    TABLE_NAME: "reports",
+    WORKFLOW_ARN: "workflow-arn",
+    AWS_REGION: "us-east-1",
+  });
 });
 
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");

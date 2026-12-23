@@ -10,7 +10,13 @@ vi.hoisted(() => {
 
 const send = vi.spyOn(DynamoDBDocumentClient.prototype, "send");
 
-const expense: Expense = { line: 2, date: "2026-12-01", category: "taxi", description: "Airport", amountCents: 2550 };
+const expense: Expense = {
+  line: 2,
+  date: "2026-12-01",
+  category: "taxi",
+  description: "Airport",
+  amountCents: 2550,
+};
 
 describe("save-result handler", () => {
   beforeEach(() => {
@@ -37,7 +43,11 @@ describe("save-result handler", () => {
             Key: { pk: "REPORT#42", sk: "META" },
             ConditionExpression: "#status = :uploaded",
             ExpressionAttributeNames: { "#detail": "totalCents" },
-            ExpressionAttributeValues: { ":status": "APPROVED", ":detail": 2550, ":uploaded": "UPLOADED" },
+            ExpressionAttributeValues: {
+              ":status": "APPROVED",
+              ":detail": 2550,
+              ":uploaded": "UPLOADED",
+            },
           },
         },
         { Put: { Item: { pk: "REPORT#42", sk: "EXPENSE#000002", ...expense } } },
@@ -57,7 +67,10 @@ describe("save-result handler", () => {
         {
           Update: {
             ExpressionAttributeNames: { "#detail": "errors" },
-            ExpressionAttributeValues: { ":status": "REJECTED", ":detail": ["line 2: category is empty"] },
+            ExpressionAttributeValues: {
+              ":status": "REJECTED",
+              ":detail": ["line 2: category is empty"],
+            },
           },
         },
       ],

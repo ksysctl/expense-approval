@@ -54,7 +54,11 @@ const startReview = async (reportId: string): Promise<void> => {
   try {
     await workflows.send(
       // The name makes this safe to repeat: a report has at most one execution.
-      new StartExecutionCommand({ stateMachineArn: WORKFLOW_ARN, name: reportId, input: JSON.stringify({ reportId }) }),
+      new StartExecutionCommand({
+        stateMachineArn: WORKFLOW_ARN,
+        name: reportId,
+        input: JSON.stringify({ reportId }),
+      }),
     );
   } catch (err) {
     if (!(err instanceof ExecutionAlreadyExists)) throw err;

@@ -30,7 +30,11 @@ describe("create-report handler", () => {
   });
 
   test("saves the report under the signed-in name, and returns it without table keys", async () => {
-    const result = await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") });
+    const result = await handler({
+      body: VALID_BODY,
+      isBase64Encoded: false,
+      ...signedInAs("ana"),
+    });
 
     expect(result.statusCode).toBe(201);
     const report: unknown = JSON.parse(result.body ?? "");
@@ -47,12 +51,20 @@ describe("create-report handler", () => {
     expect(command).toBeInstanceOf(PutCommand);
     expect(command?.input).toEqual({
       TableName: "reports",
-      Item: expect.objectContaining({ pk: expect.stringContaining("REPORT#"), sk: "META", employee: "ana" }),
+      Item: expect.objectContaining({
+        pk: expect.stringContaining("REPORT#"),
+        sk: "META",
+        employee: "ana",
+      }),
     });
   });
 
   test("returns a link that uploads only this report's CSV, for 15 minutes", async () => {
-    const result = await handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") });
+    const result = await handler({
+      body: VALID_BODY,
+      isBase64Encoded: false,
+      ...signedInAs("ana"),
+    });
 
     const report: unknown = JSON.parse(result.body ?? "");
     assert(isRecord(report) && typeof report.uploadUrl === "string");
@@ -71,11 +83,19 @@ describe("create-report handler", () => {
 
   test("accepts a base64 body, as API Gateway sends for some content types", async () => {
     const body = Buffer.from(VALID_BODY).toString("base64");
-    expect((await handler({ body, isBase64Encoded: true, ...signedInAs("ana") })).statusCode).toBe(201);
+    expect((await handler({
+      body,
+      isBase64Encoded: true,
+      ...signedInAs("ana"),
+    })).statusCode).toBe(201);
   });
 
   test("rejects an invalid report and saves nothing", async () => {
-    const result = await handler({ body: '{"employee":"ana"}', isBase64Encoded: false, ...signedInAs("ana") });
+    const result = await handler({
+      body: '{"employee":"ana"}',
+      isBase64Encoded: false,
+      ...signedInAs("ana"),
+    });
 
     expect(result.statusCode).toBe(400);
     expect(JSON.parse(result.body ?? "")).toEqual({ error: '"title" must be a non-empty string' });
@@ -86,6 +106,10 @@ describe("create-report handler", () => {
     send.mockImplementation(async () => {
       throw new Error("table is down");
     });
-    await expect(handler({ body: VALID_BODY, isBase64Encoded: false, ...signedInAs("ana") })).rejects.toThrow("table is down");
+    await expect(handler({
+      body: VALID_BODY,
+      isBase64Encoded: false,
+      ...signedInAs("ana"),
+    })).rejects.toThrow("table is down");
   });
 });

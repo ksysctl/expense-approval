@@ -95,7 +95,10 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     expressionAttributeValues: { ":failed": DynamoAttributeValue.fromString(ReportStatus.Failed) },
   })
     .addRetry(RETRY)
-    .next(new Fail(scope, "ReviewFailed", { error: "ReviewFailed", cause: "A step failed after its retries" }));
+    .next(new Fail(scope, "ReviewFailed", {
+      error: "ReviewFailed",
+      cause: "A step failed after its retries",
+    }));
 
   const onFailure = { errors: [Errors.ALL], resultPath: "$.error" };
 
@@ -107,9 +110,15 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
     .addRetry(RETRY)
     .addCatch(markFailed, onFailure);
 
-  const checkExpenses = new Map(scope, "CheckExpenses", { itemsPath: "$.parsed.rows", resultPath: "$.checks" })
+  const checkExpenses = new Map(scope, "CheckExpenses", {
+    itemsPath: "$.parsed.rows",
+    resultPath: "$.checks",
+  })
     .itemProcessor(
-      new LambdaInvoke(scope, "CheckOneExpense", { lambdaFunction: checkExpense, payloadResponseOnly: true }).addRetry(
+      new LambdaInvoke(scope, "CheckOneExpense", {
+        lambdaFunction: checkExpense,
+        payloadResponseOnly: true,
+      }).addRetry(
         RETRY,
       ),
     )
@@ -174,7 +183,10 @@ export const createReviewWorkflow = (scope: Construct, props: ReviewWorkflowProp
   const waitForManager = new LambdaInvoke(scope, "WaitForManager", {
     lambdaFunction: requestApproval,
     integrationPattern: IntegrationPattern.WAIT_FOR_TASK_TOKEN,
-    payload: TaskInput.fromObject({ reportId: JsonPath.stringAt("$.reportId"), taskToken: JsonPath.taskToken }),
+    payload: TaskInput.fromObject({
+      reportId: JsonPath.stringAt("$.reportId"),
+      taskToken: JsonPath.taskToken,
+    }),
     taskTimeout: Timeout.duration(DECISION_TIME_LIMIT),
     resultPath: "$.decision",
   })

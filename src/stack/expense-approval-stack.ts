@@ -79,7 +79,11 @@ export class ExpenseApprovalStack extends Stack {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       encryption: BucketEncryption.S3_MANAGED,
       enforceSSL: true,
-      cors: [{ allowedOrigins: [page.origin], allowedMethods: [HttpMethods.PUT], allowedHeaders: ["content-type"] }],
+      cors: [{
+        allowedOrigins: [page.origin],
+        allowedMethods: [HttpMethods.PUT],
+        allowedHeaders: ["content-type"],
+      }],
       // Practice data only, like the table. `npm run destroy` empties the bucket first.
       removalPolicy: RemovalPolicy.DESTROY,
     });
@@ -111,7 +115,14 @@ export class ExpenseApprovalStack extends Stack {
     workflow.grantStartExecution(startReview);
     startReview.addEventSource(new SqsEventSource(uploadsQueue, { reportBatchItemFailures: true }));
 
-    const api = createReportsApi(this, { stage, table, uploads, workflow, pageOrigin: page.origin, signIn });
+    const api = createReportsApi(this, {
+      stage,
+      table,
+      uploads,
+      workflow,
+      pageOrigin: page.origin,
+      signIn,
+    });
 
     new CfnOutput(this, StackOutput.TableName, { value: table.tableName });
     new CfnOutput(this, StackOutput.UploadsBucket, { value: uploads.bucketName });

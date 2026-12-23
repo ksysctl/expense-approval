@@ -77,7 +77,10 @@ export const readSession = (): Session | undefined => {
   const { username, exp, "cognito:groups": groups } = parseRecord(fromBase64Url(payload));
   if (typeof username !== "string" || typeof exp !== "number" || exp * MS_PER_SECOND <= Date.now()) return undefined;
 
-  return { token, user: { name: username, isManager: Array.isArray(groups) && groups.includes(MANAGERS_GROUP) } };
+  return {
+    token,
+    user: { name: username, isManager: Array.isArray(groups) && groups.includes(MANAGERS_GROUP) },
+  };
 };
 
 /**

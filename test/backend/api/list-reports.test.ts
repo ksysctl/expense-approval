@@ -30,7 +30,10 @@ describe("list-reports handler", () => {
   });
 
   test("refuses an employee with 403", async () => {
-    const result = await handler({ queryStringParameters: { status: "PENDING" }, ...signedInAs("ana") });
+    const result = await handler({
+      queryStringParameters: { status: "PENDING" },
+      ...signedInAs("ana"),
+    });
     expect(result.statusCode).toBe(403);
     expect(send).not.toHaveBeenCalled();
   });

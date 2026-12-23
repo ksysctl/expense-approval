@@ -24,7 +24,11 @@ const CAN_CHANGE: readonly ReportStatus[] = [
   ReportStatus.Pending,
 ];
 
-const SIGN_IN: SignInConfig = { loginUrl: LOGIN_URL, clientId: CLIENT_ID, pageUrl: `${location.origin}/` };
+const SIGN_IN: SignInConfig = {
+  loginUrl: LOGIN_URL,
+  clientId: CLIENT_ID,
+  pageUrl: `${location.origin}/`,
+};
 
 const client = createReportsClient({
   apiUrl: API_URL,
