@@ -1,4 +1,6 @@
 import { App } from "aws-cdk-lib";
-import { ExpenseApprovalStack, STACK_NAME } from "../lib/expense-approval-stack";
+import { ExpenseApprovalStack } from "../lib/expense-approval-stack";
+import { currentStage, stackName } from "../lib/naming";
 
-new ExpenseApprovalStack(new App(), STACK_NAME);
+const stage = currentStage();
+new ExpenseApprovalStack(new App(), stackName(stage), { stage });

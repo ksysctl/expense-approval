@@ -28,12 +28,40 @@ To use the AWS account of your current credentials instead, which can cost money
 `TARGET=aws`: `TARGET=aws npm run deploy`. The API has no authentication yet, so on real AWS
 anyone with the URL can call it.
 
+## Stages
+
+`STAGE` selects a separate copy of everything, and defaults to `dev`:
+
+```bash
+STAGE=test npm run deploy
+STAGE=test npm run e2e
+STAGE=test npm run destroy
+```
+
+A stage is 1 to 10 lowercase letters or digits, starting with a letter.
+
 ## Names
 
-Resources have fixed names that start with `expense-approval-`, so they are easy to find.
-This means:
+Every name is `<prefix>-<stage>-<name>-<type>`, built by `resourceName` in `lib/naming.ts`.
+The prefix is `ea`.
 
-- Only one copy of the stack fits in an account and region.
+For Lambdas, the type says what starts them:
+
+| Type            | Lambda                       |
+|-----------------|------------------------------|
+| `post`, `get`   | REST endpoint, by its method |
+| `queue`         | reads a queue                |
+| `trigger`       | runs on an event or schedule |
+
+For everything else, the type is the kind of resource. In the `dev` stage:
+
+| Resource             | Name                            |
+|----------------------|---------------------------------|
+| CloudFormation stack | `ea-dev-expense-approval-stack` |
+
+Fixed names have two limits:
+
+- Only one copy of a stage fits in an account and region.
 - A change that makes CloudFormation replace a named resource, such as new table keys, can
   fail. Run `npm run destroy` first, or change the name. Both lose the table's data.
 

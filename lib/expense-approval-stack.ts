@@ -6,13 +6,15 @@ import { Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { Construct } from "constructs";
 
-export const STACK_NAME = "ExpenseApproval";
+export interface ExpenseApprovalStackProps extends StackProps {
+  readonly stage: string;
+}
 
 /** Fixed names are easy to find, but allow only one copy of the stack per account and region. */
 const NAME_PREFIX = "expense-approval";
 
 export class ExpenseApprovalStack extends Stack {
-  constructor(scope: Construct, id: string, props?: StackProps) {
+  constructor(scope: Construct, id: string, props: ExpenseApprovalStackProps) {
     super(scope, id, props);
 
     const table = new Table(this, "ReportsTable", {

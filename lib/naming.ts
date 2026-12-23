@@ -1,0 +1,48 @@
+/** What a resource is. It ends the resource's name. */
+export type ResourceType =
+  | LambdaType
+  | "api"
+  | "bucket"
+  | "dlq"
+  | "queue"
+  | "role"
+  | "stack"
+  | "table";
+
+/**
+ * What starts a Lambda: an HTTP method for a REST endpoint, "queue" for a queue reader,
+ * "trigger" for an event or a schedule.
+ */
+export type LambdaType = "get" | "post" | "queue" | "trigger";
+
+export interface ResourceId {
+  readonly stage: string;
+  readonly name: string;
+  readonly type: ResourceType;
+}
+
+const PREFIX = "ea";
+const DEFAULT_STAGE = "dev";
+
+// 1 to 10 lowercase letters or digits, starting with a letter. No dashes: they separate the
+// parts of a name. Matches "dev" and "pr42"; rejects "Dev", "my-stage" and "42".
+// https://regex101.com/?flavor=javascript&regex=%5E%5Ba-z%5D%5Ba-z0-9%5D%7B0%2C9%7D%24&flags=gm&testString=dev%0Apr42%0ADev%0Amy-stage%0A42
+const STAGE_PATTERN = /^[a-z][a-z0-9]{0,9}$/;
+
+/** The stage to deploy, from the STAGE environment variable. */
+export function currentStage(): string {
+  const stage = process.env.STAGE || DEFAULT_STAGE;
+  if (!STAGE_PATTERN.test(stage)) {
+    throw new Error(`STAGE "${stage}" must be 1 to 10 lowercase letters or digits, starting with a letter`);
+  }
+  return stage;
+}
+
+/** The only place that builds names: <prefix>-<stage>-<name>-<type>. */
+export function resourceName({ stage, name, type }: ResourceId): string {
+  return [PREFIX, stage, name, type].join("-");
+}
+
+export function stackName(stage: string): string {
+  return resourceName({ stage, name: "expense-approval", type: "stack" });
+}

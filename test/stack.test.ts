@@ -3,7 +3,7 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { expect, test } from "vitest";
 import { ExpenseApprovalStack } from "../lib/expense-approval-stack";
 
-const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test"));
+const template = Template.fromStack(new ExpenseApprovalStack(new App(), "Test", { stage: "test" }));
 
 test("the table is keyed by pk and sk, and is deleted with the stack", () => {
   template.hasResource("AWS::DynamoDB::Table", {
