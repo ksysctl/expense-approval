@@ -55,13 +55,17 @@ For Lambdas, the type says what starts them:
 
 For everything else, the type is the kind of resource. In the `dev` stage:
 
-| Resource             | Name                            |
-|----------------------|---------------------------------|
-| CloudFormation stack | `ea-dev-expense-approval-stack` |
-| DynamoDB table       | `ea-dev-reports-table`          |
-| Lambda               | `ea-dev-create-report-post`     |
-| IAM role             | `ea-dev-create-report-role`     |
-| HTTP API             | `ea-dev-reports-api`            |
+| Resource             | Name                              |
+|----------------------|-----------------------------------|
+| CloudFormation stack | `ea-dev-expense-approval-stack`   |
+| DynamoDB table       | `ea-dev-reports-table`            |
+| Lambda               | `ea-dev-create-report-post`       |
+| IAM role             | `ea-dev-create-report-role`       |
+| HTTP API             | `ea-dev-reports-api`              |
+| S3 bucket            | `ea-dev-uploads-<account>-bucket` |
+
+Bucket names are shared by all AWS accounts, so the bucket's name includes the account ID.
+Helpers that CDK adds, such as the one that sets up S3 notifications, keep generated names.
 
 Fixed names have two limits:
 

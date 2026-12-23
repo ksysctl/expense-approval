@@ -22,6 +22,19 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  test("the uploads bucket is private, encrypted and unique to the account", () => {
+    template.hasResourceProperties("AWS::S3::Bucket", {
+      BucketName: { "Fn::Join": ["", ["ea-test-uploads-", { Ref: "AWS::AccountId" }, "-bucket"]] },
+      BucketEncryption: { ServerSideEncryptionConfiguration: Match.anyValue() },
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+  });
+
   describe("create-report Lambda", () => {
     test("may only write items to the table", () => {
       template.hasResourceProperties("AWS::Lambda::Function", {

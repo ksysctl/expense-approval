@@ -3,5 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+outputs="cdk-outputs.${STAGE:-dev}.json"
+# CloudFormation only deletes empty buckets. CDK's autoDeleteObjects would do this, but its
+# helper Lambda hangs on MiniStack, which has no AWS SDK for functions that do not bundle it.
+if [ -f "$outputs" ]; then scripts/with-target.sh tsx scripts/empty-uploads.ts; fi
 scripts/with-target.sh cdk destroy --force
-rm -f "cdk-outputs.${STAGE:-dev}.json"
+rm -f "$outputs"
