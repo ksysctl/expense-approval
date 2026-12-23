@@ -18,10 +18,7 @@ describe("reports", () => {
         employee: "eva",
         title: " Trip ",
         status: "APPROVED",
-      }, "ana")).toEqual({
-        employee: "ana",
-        title: "Trip",
-      });
+      }, "ana")).toEqual({ employee: "ana", title: "Trip" });
     });
 
     test.each([

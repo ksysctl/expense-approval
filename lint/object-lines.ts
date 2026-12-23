@@ -20,10 +20,13 @@ const MAX_LENGTH = 100;
 const lengthOf = ([start, end]: readonly [number, number]): number => end - start;
 
 /**
- * Asks for one property per line in the longest object literal of a line that is too long. Objects
- * inside it stay on one line if they then fit, and an object with one property is left alone.
+ * Keeps an object literal on one line if it fits, and asks for one property per line if it does not.
+ *
+ * On a line that is too long, only the longest object is expanded, and an object with one property is
+ * left alone. An object over several lines is joined, unless it has a comment or a property that
+ * itself takes several lines, such as a function.
  */
-export const expandLongObjects = {
+export const objectLines = {
   meta: { type: "layout", fixable: "whitespace" },
   create: ({ sourceCode, report }) => {
     const longestByLine = new Map<number, LongObject>();
@@ -33,7 +36,25 @@ export const expandLongObjects = {
         const { line } = node.loc.start;
         const text = sourceCode.lines[line - 1] ?? "";
 
-        if (line !== node.loc.end.line || node.properties.length < 2 || text.length <= MAX_LENGTH) return;
+        if (line !== node.loc.end.line) {
+          const properties = node.properties.map((property) => sourceCode.getText(property));
+          const joined = `{ ${properties.join(", ")} }`;
+          const before = text.slice(0, node.loc.start.column);
+          const after = (sourceCode.lines[node.loc.end.line - 1] ?? "").slice(node.loc.end.column);
+          const fits = !joined.includes("\n") && `${before}${joined}${after}`.length <= MAX_LENGTH;
+
+          if (properties.length > 0 && fits && sourceCode.getCommentsInside(node).length === 0) {
+            report({
+              message: `This object fits in ${MAX_LENGTH} characters: write it on one line.`,
+              node,
+              fix: (fixer) => fixer.replaceText(node, joined),
+            });
+          }
+
+          return;
+        }
+
+        if (node.properties.length < 2 || text.length <= MAX_LENGTH) return;
 
         const range: [number, number] = [node.range[0], node.range[1]];
         const longest = longestByLine.get(line);
@@ -62,4 +83,4 @@ export const expandLongObjects = {
 } satisfies Rule;
 
 // oxlint-disable-next-line import/no-default-export -- Oxlint loads a plugin from its default export.
-export default { meta: { name: "local" }, rules: { "expand-long-objects": expandLongObjects } };
+export default { meta: { name: "local" }, rules: { "object-lines": objectLines } };

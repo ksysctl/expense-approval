@@ -1,14 +1,14 @@
 import { RuleTester } from "oxlint/plugins-dev";
 import { describe, test } from "vitest";
-import { expandLongObjects } from "../../lint/expand-long-objects";
+import { objectLines } from "../../lint/object-lines";
 
 RuleTester.describe = describe;
 RuleTester.it = test;
 
 const LONG = "x".repeat(90);
 
-describe("expandLongObjects", () => {
-  new RuleTester().run("expand-long-objects", expandLongObjects, {
+describe("objectLines", () => {
+  new RuleTester().run("object-lines", objectLines, {
     valid: [
       { name: "a short line", code: "save({ table, item: { id, token } });" },
       { name: "a long line whose object has one property", code: `save({ name: "${LONG}" });` },
@@ -16,6 +16,18 @@ describe("expandLongObjects", () => {
       {
         name: "an object that is already expanded",
         code: `save({\n  name: "${LONG}",\n  id,\n});`,
+      },
+      {
+        name: "a short object with a comment on its own line",
+        code: "save({\n  // why\n  id,\n  token,\n});",
+      },
+      {
+        name: "an object with a property over several lines",
+        code: "save({\n  id,\n  run: () => {\n    go();\n  },\n});",
+      },
+      {
+        name: "an object that only fits without the text after it",
+        code: `save({\n  id,\n  token,\n}, "${LONG}");`,
       },
     ],
     invalid: [
@@ -35,6 +47,12 @@ describe("expandLongObjects", () => {
         name: "reports an object with a comment, without a fix that would lose it",
         code: `save({ name: "${LONG}", /* why */ id });`,
         output: null,
+        errors: 1,
+      },
+      {
+        name: "joins a short object that is over several lines",
+        code: "const reply = {\n  status: HttpStatus.Ok,\n  body: report,\n};",
+        output: "const reply = { status: HttpStatus.Ok, body: report };",
         errors: 1,
       },
     ],

@@ -6,7 +6,7 @@
   "jsPlugins": [
     { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
     { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" },
-    { "name": "local", "specifier": "./lint/expand-long-objects.ts" }
+    { "name": "local", "specifier": "./lint/object-lines.ts" }
   ],
   "categories": { "correctness": "error" },
   "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
@@ -44,7 +44,7 @@
       { "blankLine": "any", "prev": "if", "next": "if" }
     ],
     // Our own rule: the existing ones count properties, but do not look at the line's length.
-    "local/expand-long-objects": "error",
+    "local/object-lines": "error",
 
     // Promises
     "typescript/no-floating-promises": "error",
