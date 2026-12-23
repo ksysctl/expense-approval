@@ -2,21 +2,23 @@ import { randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import { InvalidReportError, parseNewReport, toReportItem } from "../../libs/reports";
-import { ReportStatus, type Report } from "../../types/report";
+import { InvalidReportError, parseNewReport, requireEnv, toReportItem } from "../../libs";
+import { HttpStatus, ReportStatus, type Report } from "../../types";
 
-const HttpStatus = { Created: 201, BadRequest: 400 } as const;
+// Read at startup, so a badly configured function fails before it accepts a request.
+const TABLE_NAME = requireEnv("TABLE_NAME");
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient());
 
-function respond(statusCode: number, body: object): APIGatewayProxyStructuredResultV2 {
-  return { statusCode, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
-}
+const respond = (statusCode: HttpStatus, body: object): APIGatewayProxyStructuredResultV2 => ({
+  statusCode,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
 
-/** POST /reports: create a report that waits for its CSV. */
-export async function handler(
+export const handler = async (
   event: Pick<APIGatewayProxyEventV2, "body" | "isBase64Encoded">,
-): Promise<APIGatewayProxyStructuredResultV2> {
+): Promise<APIGatewayProxyStructuredResultV2> => {
   try {
     const body = event.isBase64Encoded ? Buffer.from(event.body ?? "", "base64").toString() : event.body;
     const report: Report = {
@@ -25,11 +27,11 @@ export async function handler(
       status: ReportStatus.AwaitingUpload,
       createdAt: new Date().toISOString(),
     };
-    await client.send(new PutCommand({ TableName: process.env.TABLE_NAME, Item: toReportItem(report) }));
+    await client.send(new PutCommand({ TableName: TABLE_NAME, Item: toReportItem(report) }));
     return respond(HttpStatus.Created, report);
   } catch (err) {
     // Anything else is our fault: rethrow, so it is logged and returned as a 500.
     if (!(err instanceof InvalidReportError)) throw err;
     return respond(HttpStatus.BadRequest, { error: err.message });
   }
-}
+};

@@ -87,6 +87,9 @@ Never write one by hand. The prefix is `ea`; `STAGE` defaults to `dev`.
 
 Create a folder when its first file needs it.
 
+`stack/`, `libs/` and `types/` are modules: import them through their `index.ts`, also in tests
+and scripts. Files in `backend/` are Lambda entry points, so they have no `index.ts`.
+
 ## 8. AWS
 
 **Infrastructure**

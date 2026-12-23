@@ -1,6 +1,7 @@
 export const ReportStatus = { AwaitingUpload: "AWAITING_UPLOAD" } as const;
 export type ReportStatus = (typeof ReportStatus)[keyof typeof ReportStatus];
 
+export const REPORT_PK_PREFIX = "REPORT#";
 export const REPORT_SORT_KEY = "META";
 
 export interface NewReport {
@@ -16,6 +17,6 @@ export interface Report extends NewReport {
 
 /** Table item: every item of one report shares its `pk`; `sk` tells them apart. */
 export interface ReportItem extends Report {
-  readonly pk: `REPORT#${string}`;
+  readonly pk: `${typeof REPORT_PK_PREFIX}${string}`;
   readonly sk: typeof REPORT_SORT_KEY;
 }
