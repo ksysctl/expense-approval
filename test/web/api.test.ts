@@ -3,7 +3,8 @@ import { ReportStatus } from "../../src/types";
 import { createReportsClient } from "../../src/web/api";
 
 const fetchMock = vi.spyOn(globalThis, "fetch");
-const client = createReportsClient("https://api");
+const onRefusedToken = vi.fn();
+const client = createReportsClient({ apiUrl: "https://api", readToken: () => "token", onRefusedToken });
 
 const SUMMARY = {
   id: "42",
@@ -22,6 +23,7 @@ const answer = (body: unknown, status = 200): void => {
 describe("reports client", () => {
   afterEach(() => {
     fetchMock.mockReset();
+    onRefusedToken.mockReset();
   });
 
   test("submit creates the report, uploads the CSV and returns the id", async () => {
@@ -29,20 +31,20 @@ describe("reports client", () => {
     fetchMock.mockImplementationOnce(async () => new Response());
     const csv = new Blob(["date"]);
 
-    expect(await client.submit({ employee: "ana", title: "Trip" }, csv)).toBe("42");
+    expect(await client.submit({ title: "Trip" }, csv)).toBe("42");
     expect(fetchMock).toHaveBeenLastCalledWith("https://upload", { method: "PUT", body: csv });
   });
 
   test("submit fails when the upload is refused", async () => {
     answer({ id: "42", uploadUrl: "https://upload" }, 201);
     fetchMock.mockImplementationOnce(async () => new Response("", { status: 403 }));
-    await expect(client.submit({ employee: "ana", title: "Trip" }, new Blob())).rejects.toThrow("could not be uploaded");
+    await expect(client.submit({ title: "Trip" }, new Blob())).rejects.toThrow("could not be uploaded");
   });
 
   test("view returns the report, and keeps its id inside the path", async () => {
     answer(VIEW);
     expect(await client.view("4/2")).toEqual(VIEW);
-    expect(fetchMock).toHaveBeenCalledWith("https://api/reports/4%2F2", undefined);
+    expect(fetchMock).toHaveBeenCalledWith("https://api/reports/4%2F2", { headers: { authorization: "Bearer token" } });
   });
 
   test("listPending returns the reports", async () => {
@@ -52,11 +54,26 @@ describe("reports client", () => {
 
   test("decide sends the manager's decision", async () => {
     answer({ id: "42" }, 202);
-    await client.decide("42", { status: ReportStatus.Rejected, manager: "luis", comment: "no" });
+    await client.decide("42", { status: ReportStatus.Rejected, comment: "no" });
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api/reports/42/decision",
-      expect.objectContaining({ body: '{"decision":"REJECTED","manager":"luis","comment":"no"}' }),
+      expect.objectContaining({
+        headers: expect.objectContaining({ authorization: "Bearer token" }),
+        body: '{"decision":"REJECTED","comment":"no"}',
+      }),
     );
+  });
+
+  test("reports a refused token, so the person can sign in again", async () => {
+    answer({ message: "Unauthorized" }, 401);
+    await expect(client.view("42")).rejects.toThrow("Your sign-in has expired");
+    expect(onRefusedToken).toHaveBeenCalledOnce();
+  });
+
+  test("says what to do when there is no answer", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(client.view("42")).rejects.toThrow("sign out and in again");
+    expect(onRefusedToken).not.toHaveBeenCalled();
   });
 
   test("shows the server's own error message", async () => {

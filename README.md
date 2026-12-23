@@ -1,14 +1,14 @@
 # expense-approval
 
-Expense report approval on AWS: DynamoDB, S3, SQS, Lambda, Step Functions, API Gateway and
-CDK. Runs on local AWS (MiniStack) or on a real account with the same code.
+Expense report approval on AWS: DynamoDB, S3, SQS, Lambda, Step Functions, API Gateway,
+Cognito and CDK. Runs on local AWS (MiniStack) or on a real account with the same code.
 
 An employee creates a report and uploads its expenses as a CSV. A workflow checks every expense,
-approves reports up to $500, and makes larger ones wait for a manager. Both use a small web page,
-served by CloudFront.
+approves reports up to $500, and makes larger ones wait for a manager. Both sign in
+with Cognito and use a small web page, served by CloudFront.
 
 ```
-Page: CloudFront -> S3
+Page: CloudFront -> S3. Sign-in: Cognito. API Gateway checks the token of every request.
 
 Employee -> API Gateway -> Lambda (create-report) -> DynamoDB
    \- uploads CSV -> S3 -> SQS (+ DLQ) -> Lambda (start-review) -> Step Functions
@@ -27,21 +27,23 @@ Needs Node 24 or later and [aws-local](https://github.com/ksysctl/aws-local) on 
 ```bash
 npm install
 npm run deploy    # bootstrap CDK, create or update the stack, publish the page, print the URLs
+npm run add-user -- ana              # add an employee, and print a temporary password
+npm run add-user -- luis --manager   # add a manager
 npm run e2e       # check the deployed stack
 npm run redrive   # retry the uploads in the dead-letter queue
 npm run destroy   # remove the stack and all its data
 ```
 
 Then open the page that `deploy` printed, in the `dev` stage
-http://ea-dev-expenses-web.localhost:4566. "New report" has an example CSV to download.
+http://ea-dev-expenses-web.localhost:4566. Sign in with a user that you added;
+the first time, it asks for a new password. "New report" has an example CSV to download.
 
 `deploy` starts `aws-local` if MiniStack is down. If Lambdas fail with
 `No such file or directory: 'node'`, run `aws-local stop` and `aws-local start` from a shell
 that has `node`.
 
 To use the AWS account of your current credentials instead, which can cost money, set
-`TARGET=aws`: `TARGET=aws npm run deploy`. The API has no authentication yet, so on real AWS
-anyone with the URL can call it.
+`TARGET=aws`: `TARGET=aws npm run deploy`. This has not been tested yet.
 
 ## Stages
 
@@ -89,6 +91,10 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | Workflow              | `ea-dev-review-report-workflow`                        |
 | IAM role              | `ea-dev-<name>-role`, one for each Lambda and workflow |
 | HTTP API              | `ea-dev-reports-api`                                   |
+| Authorizer            | `ea-dev-users-authorizer`                              |
+| Cognito user pool     | `ea-dev-users-pool`                                    |
+| Cognito client        | `ea-dev-page-client`                                   |
+| Cognito domain        | `ea-dev-<account>-login`                               |
 | CloudFront            | `ea-dev-expenses-web`, as the distribution's comment   |
 | Origin access control | `ea-dev-web-oac`                                       |
 | S3 bucket             | `ea-dev-web-<account>-bucket`                          |
@@ -96,7 +102,7 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | SQS queue             | `ea-dev-uploads-queue`                                 |
 | Dead-letter queue     | `ea-dev-uploads-dlq`                                   |
 
-Bucket names are shared by all AWS accounts, so the bucket's name includes the account ID.
+Bucket names and Cognito domains are shared by all AWS accounts, so theirs include the account ID.
 Helpers that CDK adds, such as the one that sets up S3 notifications, keep generated names.
 
 Fixed names have two limits:
@@ -105,17 +111,41 @@ Fixed names have two limits:
 - A change that makes CloudFormation replace a named resource, such as new table keys, can
   fail. Run `npm run destroy` first, or change the name. Both lose the table's data.
 
+## Users
+
+There is no public sign-up: people are added with `npm run add-user`. Managers are the members of
+the `managers` group.
+
+| Action                 | Employee | Manager               |
+|------------------------|----------|-----------------------|
+| Create a report        | yes      | yes                   |
+| View a report          | own only | all                   |
+| List reports by status | no       | yes                   |
+| Decide on a report     | no       | yes, except their own |
+
+A new group membership counts from the next sign-in, because the token holds the groups.
+`npm run destroy` also deletes all users.
+
+There is no second factor. Add one, at least for managers, before using real data.
+
 ## API
+
+Every request needs an access token. API Gateway refuses a missing or invalid one with `401`, and
+the Lambdas answer `403` when the person's role does not allow the action. To try the API with
+`curl`, sign in on the page and copy the token from the browser's console:
+`sessionStorage.getItem("token")`. It works for an hour. Do not share it.
+
 
 ### POST /reports
 
 ```bash
-curl -X POST "$API/reports" -H 'content-type: application/json' \
-  -d '{"employee":"ana","title":"Trip to Lima"}'
+curl -X POST "$API/reports" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"title":"Trip to Lima"}'
 ```
 
 `201` returns the report: `id`, `employee`, `title`, `status` (`AWAITING_UPLOAD`), `createdAt`
-and `uploadUrl`. `400` returns `{"error": "..."}` when a field is missing or blank.
+and `uploadUrl`. `employee` is the username of the token. `400` returns `{"error": "..."}` when
+the title is missing or blank.
 
 ### Upload the CSV
 
@@ -136,33 +166,36 @@ npm run redrive
 
 ### GET /reports?status=PENDING
 
-`200` returns `{"reports": [...]}`: up to 100 reports with that status, oldest first. `status` is
+For managers. `200` returns `{"reports": [...]}`: up to 100 reports with that status, oldest first. `status` is
 required, and can be any status from the table below.
 
 ### GET /reports/{id}
 
 `200` returns the report with its `expenses` and its `history` of decisions. `404` if there is
-no such report.
+no such report, or if it is another person's and the caller is not a manager.
 
 ### POST /reports/{id}/decision
 
 ```bash
-curl -X POST "$API/reports/$ID/decision" -H 'content-type: application/json' \
-  -d '{"decision":"APPROVED","manager":"luis","comment":"ok"}'
+curl -X POST "$API/reports/$ID/decision" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"decision":"APPROVED","comment":"ok"}'
 ```
 
-`decision` is `APPROVED` or `REJECTED`, and `comment` is optional. `202` means that the decision
+For managers, but not for their own reports. `decision` is `APPROVED` or `REJECTED`, and `comment` is optional. `202` means that the decision
 was accepted; the status changes a moment later. `409` means that the report does not wait for a
-decision, for example because another manager was faster. The manager's name is not verified: the
-API has no login yet.
+decision, for example because another manager was faster. The history shows the username of the token.
 
 ## Web page
 
-Plain TypeScript, HTML and CSS in `src/web/`. `npm run deploy` bundles it with the API's address
+Plain TypeScript, HTML and CSS in `src/web/`. `npm run deploy` bundles it with the addresses of
+the API and the sign-in page,
 and uploads it to a private bucket that only CloudFront can read.
 
 The page calls the API directly, so the API and the uploads bucket allow requests from the page's
 address (CORS). This does not protect them: CORS only binds browsers.
+
+Sign-in uses Cognito's own page, with the authorization code flow and PKCE, so our page never sees
+a password. The token stays in `sessionStorage`: it belongs to one tab, and lasts an hour.
 
 On MiniStack the page has a `.localhost` address and no HTTPS. A browser opens it on this
 computer only.
@@ -236,5 +269,5 @@ npm run typecheck
 
 Also:
 
-- `scripts/`: deploy, publish the page, destroy, retry failed uploads, and end-to-end check
+- `scripts/`: deploy, add users, publish the page, destroy, retry failed uploads, and end-to-end check
 - `AGENTS.md`: conventions for this repo; `CLAUDE.md` loads it into Claude Code

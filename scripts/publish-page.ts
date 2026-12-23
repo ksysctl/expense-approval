@@ -15,7 +15,11 @@ const buildScript = async (): Promise<Uint8Array> => {
     minify: true,
     format: "esm",
     write: false,
-    define: { API_URL: JSON.stringify(apiUrl()) },
+    define: {
+      API_URL: JSON.stringify(apiUrl()),
+      LOGIN_URL: JSON.stringify(readOutput(StackOutput.LoginUrl)),
+      CLIENT_ID: JSON.stringify(readOutput(StackOutput.ClientId)),
+    },
   });
   const [script] = outputFiles;
   if (!script) throw new Error("esbuild returned no script");

@@ -1,4 +1,4 @@
-import { isRecord, ReportStatus, type Decision, type Expense, type NewReport, type Report } from "../types";
+import { HttpStatus, isRecord, ReportStatus, type Decision, type Expense, type NewReport, type Report } from "../types";
 
 export interface ReportSummary extends Report {
   readonly totalCents?: number;
@@ -10,10 +10,17 @@ export interface ReportView extends ReportSummary {
   readonly history: readonly Decision[];
 }
 
-export type DecisionRequest = Pick<Decision, "status" | "comment"> & { readonly manager: string };
+export type DecisionRequest = Pick<Decision, "status" | "comment">;
+
+export interface ReportsClientOptions {
+  readonly apiUrl: string;
+  readonly readToken: () => string | undefined;
+  /** The API refused the token: it expired, or its user pool is gone. */
+  readonly onRefusedToken: () => void;
+}
 
 export interface ReportsClient {
-  readonly submit: (report: NewReport, csv: Blob) => Promise<string>;
+  readonly submit: (report: Pick<NewReport, "title">, csv: Blob) => Promise<string>;
   readonly view: (id: string) => Promise<ReportView>;
   readonly listPending: () => Promise<readonly ReportSummary[]>;
   readonly decide: (id: string, decision: DecisionRequest) => Promise<void>;
@@ -45,12 +52,33 @@ const isView = (value: unknown): value is ReportView =>
 
 const unexpected = (): Error => new Error("The server sent an unexpected answer.");
 
-export const createReportsClient = (apiUrl: string): ReportsClient => {
+const fetchFromApi = async (url: string, options: RequestInit): Promise<Response> => {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    // MiniStack refuses a token without CORS headers, so the browser hides that answer, and it
+    // looks the same as no connection.
+    throw new Error("The server did not answer. Try again, or sign out and in again.", { cause: err });
+  }
+};
+
+export const createReportsClient = ({ apiUrl, readToken, onRefusedToken }: ReportsClientOptions): ReportsClient => {
   const request = async (path: string, body?: object): Promise<Readonly<Record<string, unknown>>> => {
-    const response = await fetch(
+    const authorization = `Bearer ${readToken() ?? ""}`;
+    const response = await fetchFromApi(
       `${apiUrl}${path}`,
-      body && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+      body
+        ? {
+            method: "POST",
+            headers: { authorization, "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : { headers: { authorization } },
     );
+    if (response.status === HttpStatus.Unauthorized) {
+      onRefusedToken();
+      throw new Error("Your sign-in has expired. Reload the page to sign in again.");
+    }
     const answer: unknown = await response.json();
     if (!isRecord(answer)) throw unexpected();
     if (!response.ok) throw new Error(typeof answer.error === "string" ? answer.error : "The server had a problem.");
@@ -75,8 +103,8 @@ export const createReportsClient = (apiUrl: string): ReportsClient => {
       if (!isListOf(reports, isSummary)) throw unexpected();
       return reports;
     },
-    decide: async (id, { status, manager, comment }) => {
-      await request(`/reports/${encodeURIComponent(id)}/decision`, { decision: status, manager, comment });
+    decide: async (id, { status, comment }) => {
+      await request(`/reports/${encodeURIComponent(id)}/decision`, { decision: status, comment });
     },
   };
 };

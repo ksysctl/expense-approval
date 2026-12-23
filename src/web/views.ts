@@ -1,10 +1,9 @@
-import { EXPENSE_COLUMNS, ReportStatus, type Decision, type Expense } from "../types";
+import { EXPENSE_COLUMNS, ReportStatus, type Decision, type Expense, type User } from "../types";
 import type { ReportsClient, ReportSummary, ReportView } from "./api";
 import { element, field, onSubmit } from "./dom";
 import { formatCents, formatTime, STATUS_TEXT } from "./format";
 
 const EXAMPLE_CSV = `${EXPENSE_COLUMNS.join()}\n2026-12-01,taxi,Airport,25.50\n2026-12-02,hotel,"Lima, 2 nights",310\n`;
-const MANAGER_KEY = "manager";
 
 const table = (headings: readonly string[], rows: ReadonlyArray<ReadonlyArray<Node | string>>): HTMLElement => {
   // The amount is always the last column.
@@ -65,15 +64,27 @@ export const reportDetails = (report: ReportView): HTMLElement => {
   );
 };
 
+export const signInView = (signIn: () => Promise<void>): HTMLElement => {
+  const message = element("p", { className: "error", role: "alert" });
+  const form = element("form", {}, message, element("div", { className: "actions" }, element("button", {}, "Sign in")));
+  onSubmit(form, message, signIn);
+  return element("section", {}, element("h1", {}, "Sign in to continue"), form);
+};
+
+export const menuItems = ({ name, isManager }: User, signOut: () => void): readonly Node[] => [
+  element("a", { href: "#/new" }, "New report"),
+  ...(isManager ? [element("a", { href: "#/approvals" }, "Approvals")] : []),
+  element("span", { className: "muted" }, name),
+  element("button", { type: "button", className: "secondary", onclick: signOut }, "Sign out"),
+];
+
 export const newReportView = (client: ReportsClient, openReport: (id: string) => void): HTMLElement => {
-  const employee = element("input", { name: "employee", required: true, autocomplete: "name" });
   const title = element("input", { name: "title", required: true });
   const csv = element("input", { name: "csv", type: "file", accept: ".csv,text/csv", required: true });
   const message = element("p", { className: "error", role: "alert" });
   const form = element(
     "form",
     {},
-    field("Your name", employee),
     field("Report title", title),
     field("Expenses (CSV)", csv),
     element(
@@ -91,7 +102,7 @@ export const newReportView = (client: ReportsClient, openReport: (id: string) =>
   );
   onSubmit(form, message, async () => {
     const [file] = csv.files ?? [];
-    if (file) openReport(await client.submit({ employee: employee.value, title: title.value }, file));
+    if (file) openReport(await client.submit({ title: title.value }, file));
   });
   return element("section", {}, element("h1", {}, "New report"), form);
 };
@@ -114,18 +125,11 @@ export const approvalsView = (reports: readonly ReportSummary[]): HTMLElement =>
   );
 
 export const decisionForm = (client: ReportsClient, id: string, onDecided: () => void): HTMLElement => {
-  const manager = element("input", {
-    name: "manager",
-    required: true,
-    autocomplete: "name",
-    value: localStorage.getItem(MANAGER_KEY) ?? "",
-  });
   const comment = element("input", { name: "comment" });
   const message = element("p", { className: "error", role: "alert" });
   const form = element(
     "form",
     {},
-    field("Your name", manager),
     field("Comment (optional)", comment),
     message,
     element(
@@ -135,18 +139,18 @@ export const decisionForm = (client: ReportsClient, id: string, onDecided: () =>
       element("button", { value: ReportStatus.Rejected, className: "secondary" }, "Reject"),
     ),
   );
-  // Enter in a text field presses the form's first button, which would approve by accident.
-  [manager, comment].forEach((input) =>
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") event.preventDefault();
-    }),
-  );
+  // Enter in the text field presses the form's first button, which would approve by accident.
+  comment.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+  });
   onSubmit(form, message, async (submitter) => {
     if (!(submitter instanceof HTMLButtonElement)) return;
     const status = submitter.value === ReportStatus.Approved ? ReportStatus.Approved : ReportStatus.Rejected;
-    localStorage.setItem(MANAGER_KEY, manager.value);
-    await client.decide(id, { status, manager: manager.value, comment: comment.value.trim() || undefined });
+    await client.decide(id, { status, comment: comment.value.trim() || undefined });
     onDecided();
   });
   return element("section", {}, element("h2", {}, "Your decision"), form);
 };
+
+export const ownReportNote = (): HTMLElement =>
+  element("p", { className: "muted" }, "This is your own report, so another manager must decide.");
