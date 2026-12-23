@@ -58,6 +58,7 @@ For everything else, the type is the kind of resource. In the `dev` stage:
 | Resource             | Name                            |
 |----------------------|---------------------------------|
 | CloudFormation stack | `ea-dev-expense-approval-stack` |
+| DynamoDB table       | `ea-dev-reports-table`          |
 
 Fixed names have two limits:
 
@@ -79,7 +80,7 @@ curl -X POST "$API/reports" -H 'content-type: application/json' \
 
 ## Data
 
-One DynamoDB table, `expense-approval-reports`. All items of a report share `pk`.
+One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`.
 
 | Item   | pk            | sk     |
 |--------|---------------|--------|

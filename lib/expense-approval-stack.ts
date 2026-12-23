@@ -5,6 +5,7 @@ import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
 import { Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { Construct } from "constructs";
+import { resourceName } from "./naming";
 
 export interface ExpenseApprovalStackProps extends StackProps {
   readonly stage: string;
@@ -18,7 +19,7 @@ export class ExpenseApprovalStack extends Stack {
     super(scope, id, props);
 
     const table = new Table(this, "ReportsTable", {
-      tableName: `${NAME_PREFIX}-reports`,
+      tableName: resourceName({ stage: props.stage, name: "reports", type: "table" }),
       partitionKey: { name: "pk", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
