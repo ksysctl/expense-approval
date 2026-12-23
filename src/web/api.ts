@@ -224,9 +224,17 @@ export const createReportsClient = ({ apiUrl, readToken, onRefusedToken }: Repor
 
       if (typeof id !== "string" || typeof uploadUrl !== "string") throw unexpected();
 
-      const upload = await fetch(uploadUrl, { method: "PUT", body: csv });
+      const upload = await fetch(uploadUrl, {
+        method: "PUT",
+        // Part of the URL's signature: S3 stores the first file, and never replaces it.
+        headers: { "if-none-match": "*" },
+        body: csv,
+      });
+      // A browser may repeat a PUT by itself when the connection drops. Only this page has the URL,
+      // so a file that is already there is this one.
+      const isStored = upload.ok || upload.status === HttpStatus.PreconditionFailed;
 
-      if (!upload.ok) throw new Error("The CSV could not be uploaded. Try again.");
+      if (!isStored) throw new Error("The CSV could not be uploaded. Try again.");
 
       return id;
     },

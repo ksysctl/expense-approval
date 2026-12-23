@@ -32,14 +32,14 @@ export interface ReportPage {
 }
 
 /**
- * Differs from the token of `saveResult`, or DynamoDB would refuse a decision made within 10
- * minutes.
+ * Names a transaction. Each kind of write needs its own name, or DynamoDB would refuse the second one
+ * within 10 minutes.
  *
- * @param {string} reportId - The report's id.
- * @returns {string} The same token for every attempt to save this report's decision.
+ * @param {string} write - What identifies the write, of any length.
+ * @returns {string} The same request token for every attempt at this write.
  */
-const decisionToken = (reportId: string): string =>
-  createHash("sha256").update(`decision:${reportId}`).digest("hex").slice(0, MAX_TOKEN_LENGTH);
+const requestToken = (write: string): string =>
+  createHash("sha256").update(write).digest("hex").slice(0, MAX_TOKEN_LENGTH);
 
 /**
  * Reads and saves reports, with their expenses, history and approval. The only place that knows how
@@ -148,7 +148,7 @@ export class ReportStore {
    * to repeat within 10 minutes.
    *
    * @param {string} id - The report's id.
-   * @param {ReportStatus} status - The report's new status.
+   * @param {ReportStatus} status - The report's new status, or `UPLOADED` if the review goes on.
    * @param {ReviewSummary} summary - The result of the checks.
    */
   async saveResult(id: string, status: ReportStatus, summary: ReviewSummary): Promise<void> {
@@ -185,13 +185,31 @@ export class ReportStore {
   }
 
   /**
-   * Saves the token that resumes the workflow, in an item of its own.
+   * Moves the report to `PENDING` and saves the token that resumes the workflow, all or nothing, so a
+   * pending report can always be decided on. A new attempt of the workflow has a new token, which
+   * replaces the old one.
    *
    * @param {string} id - The report's id.
-   * @param {string} taskToken - The token that the workflow waits for.
+   * @param {string} taskToken - The token that the workflow waits for. Saved in an item of its own.
+   * @throws {Error} If the report already has a final status, or DynamoDB fails.
    */
-  async saveTaskToken(id: string, taskToken: string): Promise<void> {
-    await this.table.put({ ...approvalKey(id), taskToken });
+  async waitForDecision(id: string, taskToken: string): Promise<void> {
+    await this.table.transact(requestToken(`approval:${taskToken}`), [
+      {
+        kind: "update",
+        key: reportKey(id),
+        update: {
+          UpdateExpression: "SET #status = :pending",
+          ConditionExpression: "#status IN (:uploaded, :pending)",
+          ExpressionAttributeNames: { "#status": "status" },
+          ExpressionAttributeValues: {
+            ":uploaded": ReportStatus.Uploaded,
+            ":pending": ReportStatus.Pending,
+          },
+        },
+      },
+      { kind: "put", item: { ...approvalKey(id), taskToken } },
+    ]);
   }
 
   /**
@@ -215,7 +233,7 @@ export class ReportStore {
    * @param {Decision} decision - The decision.
    */
   async saveDecision(id: string, decision: Decision): Promise<void> {
-    await this.table.transact(decisionToken(id), [
+    await this.table.transact(requestToken(`decision:${id}`), [
       {
         kind: "update",
         key: reportKey(id),
