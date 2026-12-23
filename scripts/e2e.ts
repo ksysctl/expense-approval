@@ -6,11 +6,15 @@ import { reportKey, type JsonObject } from "../src/libs";
 import { StackOutput } from "../src/stack";
 import { DECISION_STATUSES, EXPENSE_COLUMNS, HttpStatus, isRecord, ReportStatus, type Decision } from "../src/types";
 import { apiUrl, readOutput } from "./outputs";
+import { withTestUsers, type TestUser } from "./test-users";
 
-const post = (path: string, body: object): Promise<Response> =>
+const get = (user: TestUser, path: string): Promise<Response> =>
+  fetch(`${apiUrl()}${path}`, { headers: { authorization: `Bearer ${user.token}` } });
+
+const post = (user: TestUser, path: string, body: object): Promise<Response> =>
   fetch(`${apiUrl()}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { authorization: `Bearer ${user.token}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 
@@ -49,13 +53,18 @@ const waitForStatus = async (
   return waitForStatus(id, status, inProgress, attempts - 1);
 };
 
-const createReport = async (title: string): Promise<{ readonly id: string; readonly uploadUrl: string }> => {
-  const created = await post("/reports", { employee: "ana", title });
+const createReport = async (
+  user: TestUser,
+  title: string,
+): Promise<{ readonly id: string; readonly uploadUrl: string }> => {
+  // The name in the body must be ignored: the token says who it is.
+  const created = await post(user, "/reports", { employee: "somebody-else", title });
   const response: unknown = await created.json();
   assert.equal(created.status, HttpStatus.Created);
   assert(isRecord(response), "the response is not an object");
   const { uploadUrl, ...report } = response;
   assert(typeof report.id === "string" && typeof uploadUrl === "string", "the response has no id or uploadUrl");
+  assert.equal(report.employee, user.name);
   assert.deepEqual(await readItems(report.id), [report]);
   return { id: report.id, uploadUrl };
 };
@@ -86,8 +95,11 @@ const reviews = [
   },
 ] as const;
 
-const checkReview = async ({ title, lines, status, result, expenses }: (typeof reviews)[number]): Promise<void> => {
-  const { id, uploadUrl } = await createReport(title);
+const checkReview = async (
+  employee: TestUser,
+  { title, lines, status, result, expenses }: (typeof reviews)[number],
+): Promise<void> => {
+  const { id, uploadUrl } = await createReport(employee, title);
   const uploaded = await fetch(uploadUrl, { method: "PUT", body: [HEADER, ...lines].join("\n") });
   assert(uploaded.ok, `upload failed with ${uploaded.status}`);
   await waitForStatus(id, status);
@@ -97,69 +109,110 @@ const checkReview = async ({ title, lines, status, result, expenses }: (typeof r
   console.log(`ok: ${title} -> ${status}`);
 };
 
-const getJson = async (path: string): Promise<JsonObject> => {
-  const response = await fetch(`${apiUrl()}${path}`);
+const getJson = async (user: TestUser, path: string): Promise<JsonObject> => {
+  const response = await get(user, path);
   const body: unknown = await response.json();
   assert.equal(response.status, HttpStatus.Ok, JSON.stringify(body));
   assert(isRecord(body));
   return body;
 };
 
-const isListedAsPending = async (id: string): Promise<boolean> => {
-  const { reports } = await getJson(`/reports?status=${ReportStatus.Pending}`);
+const isListedAsPending = async (manager: TestUser, id: string): Promise<boolean> => {
+  const { reports } = await getJson(manager, `/reports?status=${ReportStatus.Pending}`);
   assert(Array.isArray(reports));
   return reports.some((report) => isRecord(report) && report.id === id);
 };
 
 /** The report is pending a moment before the workflow waits, so an early decision gets a 409. */
-const decide = async (id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
-  const { status } = await post(`/reports/${id}/decision`, body);
+const decide = async (manager: TestUser, id: string, body: object, attempts = POLL_ATTEMPTS): Promise<void> => {
+  const { status } = await post(manager, `/reports/${id}/decision`, body);
   if (status === HttpStatus.Accepted) return;
   assert(attempts && status === HttpStatus.Conflict, `the decision got ${status}`);
   await setTimeout(POLL_INTERVAL_MS);
-  return decide(id, body, attempts - 1);
+  return decide(manager, id, body, attempts - 1);
 };
 
-const checkDecision = async (decision: Decision["status"]): Promise<void> => {
-  const { id, uploadUrl } = await createReport(`A manager decides: ${decision}`);
+/** Creates a report that only a manager can approve, and waits until it needs one. */
+const createLargeReport = async (user: TestUser, title: string): Promise<string> => {
+  const { id, uploadUrl } = await createReport(user, title);
   await fetch(uploadUrl, { method: "PUT", body: `${HEADER}\n2026-12-02,hotel,Lima,900` });
   await waitForStatus(id, ReportStatus.Pending);
-  assert(await isListedAsPending(id), "the report is not in the list");
+  return id;
+};
 
-  await decide(id, { decision, manager: "luis", comment: "checked" });
-  const { status: secondStatus } = await post(`/reports/${id}/decision`, { decision, manager: "eva" });
+const checkDecision = async (
+  employee: TestUser,
+  manager: TestUser,
+  decision: Decision["status"],
+): Promise<void> => {
+  const id = await createLargeReport(employee, `A manager decides: ${decision}`);
+  assert(await isListedAsPending(manager, id), "the report is not in the list");
+
+  await decide(manager, id, { decision, manager: "somebody-else", comment: "checked" });
+  const { status: secondStatus } = await post(manager, `/reports/${id}/decision`, { decision });
   assert.equal(secondStatus, HttpStatus.Conflict, "a second decision must be refused");
   await waitForStatus(id, decision, [ReportStatus.Pending]);
-  assert(!(await isListedAsPending(id)), "the report is still in the list");
+  assert(!(await isListedAsPending(manager, id)), "the report is still in the list");
 
-  const view = await getJson(`/reports/${id}`);
+  const view = await getJson(employee, `/reports/${id}`);
   assert.partialDeepStrictEqual(view, {
     status: decision,
     totalCents: 900_00,
     expenses: [{ amountCents: 900_00 }],
-    history: [{ status: decision, by: "luis", comment: "checked" }],
+    history: [{ status: decision, by: manager.name, comment: "checked" }],
   });
   assert(!JSON.stringify(view).includes("taskToken"), "the task token leaked");
   console.log(`ok: a manager decides -> ${decision}`);
 };
 
-const checkPage = async (): Promise<void> => {
+const checkAccess = async (employee: TestUser, other: TestUser, manager: TestUser): Promise<void> => {
+  const [id, ownId] = await Promise.all([
+    createLargeReport(employee, "Access"),
+    createLargeReport(manager, "A manager's own report"),
+  ]);
+  const decision = { decision: ReportStatus.Approved };
+  const nobody: TestUser = { ...employee, token: "not-a-token" };
+  const checks = [
+    { name: "no valid sign-in", response: get(nobody, `/reports/${id}`), status: HttpStatus.Unauthorized },
+    { name: "no header at all", response: fetch(`${apiUrl()}/reports/${id}`), status: HttpStatus.Unauthorized },
+    { name: "their own report", response: get(employee, `/reports/${id}`), status: HttpStatus.Ok },
+    { name: "another person's report", response: get(other, `/reports/${id}`), status: HttpStatus.NotFound },
+    { name: "a manager views it", response: get(manager, `/reports/${id}`), status: HttpStatus.Ok },
+    { name: "an employee lists", response: get(employee, "/reports?status=PENDING"), status: HttpStatus.Forbidden },
+    {
+      name: "an employee decides",
+      response: post(employee, `/reports/${id}/decision`, decision),
+      status: HttpStatus.Forbidden,
+    },
+    {
+      name: "a manager decides on their own report",
+      response: post(manager, `/reports/${ownId}/decision`, decision),
+      status: HttpStatus.Forbidden,
+    },
+  ];
+  await Promise.all(
+    checks.map(async ({ name, response, status }) => assert.equal((await response).status, status, name)),
+  );
+  console.log("ok: everyone can do only what their role allows");
+};
+
+const checkPage = async (employee: TestUser): Promise<void> => {
   const pageUrl = readOutput(StackOutput.PageUrl);
   const files = await Promise.all(["/", "/main.js", "/style.css"].map((path) => fetch(`${pageUrl}${path}`)));
   files.forEach(({ url, ok }) => assert(ok, `${url} is not served`));
 
-  const { uploadUrl } = await createReport("Page");
+  const { uploadUrl } = await createReport(employee, "Page");
   const preflights = await Promise.all(
     [
-      { url: `${apiUrl()}/reports`, method: "POST" },
-      { url: uploadUrl, method: "PUT" },
-    ].map(({ url, method }) =>
+      { url: `${apiUrl()}/reports`, method: "POST", header: "authorization,content-type" },
+      { url: uploadUrl, method: "PUT", header: "content-type" },
+    ].map(({ url, method, header }) =>
       fetch(url, {
         method: "OPTIONS",
         headers: {
           origin: pageUrl,
           "access-control-request-method": method,
-          "access-control-request-headers": "content-type",
+          "access-control-request-headers": header,
         },
       }),
     ),
@@ -171,16 +224,31 @@ const checkPage = async (): Promise<void> => {
   console.log("ok: the page is served, and may call the API and upload");
 };
 
-await Promise.all([
-  checkPage(),
-  ...reviews.map(checkReview),
-  ...DECISION_STATUSES.map(checkDecision),
-]);
+const checkBadRequests = async (employee: TestUser): Promise<void> => {
+  const { status: missingStatus } = await get(employee, "/reports/no-such-report");
+  assert.equal(missingStatus, HttpStatus.NotFound);
+  console.log("ok: an unknown report is not found");
 
-const { status: missingStatus } = await fetch(`${apiUrl()}/reports/no-such-report`);
-assert.equal(missingStatus, HttpStatus.NotFound);
-console.log("ok: an unknown report is not found");
+  const { status: untitledStatus } = await post(employee, "/reports", {});
+  assert.equal(untitledStatus, HttpStatus.BadRequest);
+  console.log("ok: a report without a title is refused");
+};
 
-const rejected = await post("/reports", { title: "No employee" });
-assert.equal(rejected.status, HttpStatus.BadRequest);
-console.log("ok: a report without an employee is refused");
+const run = Date.now();
+await withTestUsers(
+  [
+    { name: `e2e-employee-${run}`, isManager: false },
+    { name: `e2e-other-${run}`, isManager: false },
+    { name: `e2e-manager-${run}`, isManager: true },
+  ],
+  async ([employee, other, manager]) => {
+    assert(employee && other && manager);
+    await Promise.all([
+      checkPage(employee),
+      checkBadRequests(employee),
+      checkAccess(employee, other, manager),
+      ...reviews.map((review) => checkReview(employee, review)),
+      ...DECISION_STATUSES.map((decision) => checkDecision(employee, manager, decision)),
+    ]);
+  },
+);
