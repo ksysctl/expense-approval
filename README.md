@@ -54,12 +54,12 @@ The prefix is `ea`.
 
 For Lambdas, the type says what starts them:
 
-| Type            | Lambda                       |
-|-----------------|------------------------------|
-| `post`, `get`   | REST endpoint, by its method |
-| `queue`         | reads a queue                |
-| `step`          | is a step of a workflow      |
-| `trigger`       | runs on an event or schedule |
+| Type          | Lambda                       |
+|---------------|------------------------------|
+| `post`, `get` | REST endpoint, by its method |
+| `queue`       | reads a queue                |
+| `step`        | is a step of a workflow      |
+| `trigger`     | runs on an event or schedule |
 
 For everything else, the type is the kind of resource. In the `dev` stage:
 
@@ -126,14 +126,14 @@ date,category,description,amount
 Dates are `YYYY-MM-DD`, amounts are more than 0 with up to 2 decimals, and no field is empty.
 The file can be up to 100 KB. One invalid line rejects the whole report.
 
-| Status            | Meaning                                                               |
-|-------------------|-----------------------------------------------------------------------|
-| `AWAITING_UPLOAD` | created, without a CSV                                                |
-| `UPLOADED`        | the review is running                                                 |
-| `APPROVED`        | up to $500, approved automatically; `totalCents` has the total        |
-| `PENDING`         | more than $500, so it needs a manager; `totalCents` has the total     |
-| `REJECTED`        | the CSV is invalid; `errors` lists every problem                      |
-| `FAILED`          | a workflow step broke, also after its retries; see its execution log  |
+| Status            | Meaning                                                              |
+|-------------------|----------------------------------------------------------------------|
+| `AWAITING_UPLOAD` | created, without a CSV                                               |
+| `UPLOADED`        | the review is running                                                |
+| `APPROVED`        | up to $500, approved automatically; `totalCents` has the total       |
+| `PENDING`         | more than $500, so it needs a manager; `totalCents` has the total    |
+| `REJECTED`        | the CSV is invalid; `errors` lists every problem                     |
+| `FAILED`          | a workflow step broke, also after its retries; see its execution log |
 
 A report is reviewed once. To correct a CSV, create a new report.
 
@@ -145,6 +145,8 @@ One DynamoDB table, `ea-<stage>-reports-table`. All items of a report share `pk`
 |---------|---------------|------------------|
 | Report  | `REPORT#<id>` | `META`           |
 | Expense | `REPORT#<id>` | `EXPENSE#<line>` |
+
+The `by-status` index lists reports by `status`, oldest first.
 
 Expenses are saved for approved and pending reports, with the amount in cents. The line is
 padded to 6 digits, which keeps the order of the file.

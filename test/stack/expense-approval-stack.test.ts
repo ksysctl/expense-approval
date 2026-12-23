@@ -34,6 +34,20 @@ describe("ExpenseApprovalStack", () => {
     });
   });
 
+  test("reports can be listed by status, oldest first", () => {
+    template.hasResourceProperties("AWS::DynamoDB::Table", {
+      GlobalSecondaryIndexes: [
+        Match.objectLike({
+          IndexName: "by-status",
+          KeySchema: [
+            { AttributeName: "status", KeyType: "HASH" },
+            { AttributeName: "createdAt", KeyType: "RANGE" },
+          ],
+        }),
+      ],
+    });
+  });
+
   test("the uploads bucket is private, encrypted and unique to the account", () => {
     template.hasResourceProperties("AWS::S3::Bucket", {
       BucketName: { "Fn::Join": ["", ["ea-test-uploads-", { Ref: "AWS::AccountId" }, "-bucket"]] },

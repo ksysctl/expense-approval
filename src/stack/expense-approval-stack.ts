@@ -8,6 +8,7 @@ import { BlockPublicAccess, Bucket, BucketEncryption, EventType } from "aws-cdk-
 import { SqsDestination } from "aws-cdk-lib/aws-s3-notifications";
 import { Queue } from "aws-cdk-lib/aws-sqs";
 import type { Construct } from "constructs";
+import { STATUS_INDEX } from "../types";
 import { resourceName } from "./naming";
 import { createNodeLambda } from "./node-lambda";
 import { createReviewWorkflow } from "./review-workflow";
@@ -43,6 +44,13 @@ export class ExpenseApprovalStack extends Stack {
       billingMode: BillingMode.PAY_PER_REQUEST,
       // Practice data only: `npm run destroy` must leave nothing behind.
       removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    // Only items with both attributes are in the index, so it holds the reports and nothing else.
+    table.addGlobalSecondaryIndex({
+      indexName: STATUS_INDEX,
+      partitionKey: { name: "status", type: AttributeType.STRING },
+      sortKey: { name: "createdAt", type: AttributeType.STRING },
     });
 
     const uploads = new Bucket(this, "UploadsBucket", {
